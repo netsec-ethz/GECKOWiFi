@@ -1,45 +1,45 @@
 #!/usr/bin/env bash
-# Throwaway geopki stack for the density experiment (lab/density/README.md),
+# Throwaway geopki stack for generating test data (lab/golden/regen.sh),
 # separate from the lab's demo server. Run inside WSL:
 #
-#   bash lab/density/stack.sh up            # start it
-#   bash lab/density/stack.sh load <file>   # insert a make_certs.py file, release
-#   bash lab/density/stack.sh status
-#   bash lab/density/stack.sh down          # remove all of it again
+#   bash lab/golden/stack.sh up            # start it
+#   bash lab/golden/stack.sh load <file>   # insert synthetic certificates, release
+#   bash lab/golden/stack.sh status
+#   bash lab/golden/stack.sh down          # remove all of it again
 #
 # What it uses, and what it leaves alone:
-# - PostgreSQL in its own Docker container (geopki-density-pg, 127.0.0.1:5433).
-#   The WSL PostgreSQL and its databases (geopki_ext, geopki) are not touched.
+# - PostgreSQL in its own Docker container (geopki-scratch-pg, 127.0.0.1:5433).
+#   The WSL PostgreSQL and its databases are not touched.
 # - one new tree in the lab's Trillian (deleted again by `down`).
-# - a geopki server built from ~/Thesis/geopki-typed into ~/Thesis/density-exp,
+# - a geopki server built from $GEOPKI_DIR into ~/Thesis/geopki-scratch,
 #   with its own keys, on port 1236. The demo server on 1234 and the realm
 #   server on 1235 (lab/realm) keep running.
-# - state (keys, tree id, logs) in ~/Thesis/density-exp, removed by `down`.
+# - state (keys, tree id, logs) in ~/Thesis/geopki-scratch, removed by `down`.
 set -euo pipefail
 export PATH="$PATH:/usr/local/go/bin"
 
 GEOPKI=${GEOPKI_DIR:-$HOME/Thesis/geopki-typed}
 TRILLIAN=${TRILLIAN_DIR:-$HOME/Thesis/trillian}
-STATE=$HOME/Thesis/density-exp
-PG=geopki-density-pg
+STATE=$HOME/Thesis/geopki-scratch
+PG=geopki-scratch-pg
 PG_PORT=5433
 PORT=1236
 TRILLIAN_ADMIN=127.0.0.1:8090
 
 cmd=${1:?usage: stack.sh up | load <file> | status | down}
 
-psql_exp() { docker exec -i "$PG" psql -q -v ON_ERROR_STOP=1 -U density -d geopki_density "$@"; }
+psql_exp() { docker exec -i "$PG" psql -q -v ON_ERROR_STOP=1 -U scratch -d geopki_scratch "$@"; }
 
 up() {
     [ -e "$STATE" ] && { echo "already up (or not cleaned up): $STATE exists; run 'down' first"; exit 1; }
     mkdir -p "$STATE" && chmod 700 "$STATE"
 
     echo "== PostgreSQL in Docker ($PG, 127.0.0.1:$PG_PORT)"
-    docker run -d --name "$PG" -e POSTGRES_USER=density -e POSTGRES_PASSWORD=density \
-        -e POSTGRES_DB=geopki_density -p 127.0.0.1:$PG_PORT:5432 postgres:14 >/dev/null
-    until docker exec "$PG" pg_isready -q -U density -d geopki_density; do sleep 1; done
+    docker run -d --name "$PG" -e POSTGRES_USER=scratch -e POSTGRES_PASSWORD=scratch \
+        -e POSTGRES_DB=geopki_scratch -p 127.0.0.1:$PG_PORT:5432 postgres:14 >/dev/null
+    until docker exec "$PG" pg_isready -q -U scratch -d geopki_scratch; do sleep 1; done
     sleep 2  # the image restarts once after its init scripts
-    until docker exec "$PG" pg_isready -q -U density -d geopki_density; do sleep 1; done
+    until docker exec "$PG" pg_isready -q -U scratch -d geopki_scratch; do sleep 1; done
 
     echo "== schema from $GEOPKI/database"
     for f in min_altitude_of_bit_string max_altitude_of_bit_string array_difference \
@@ -52,13 +52,13 @@ up() {
     echo "== Trillian tree"
     local tree
     tree=$(cd "$TRILLIAN" && go run ./cmd/createtree --admin_server=$TRILLIAN_ADMIN \
-        --display_name=density-experiment 2>"$STATE/createtree.log" | tail -1)
+        --display_name=geopki-scratch 2>"$STATE/createtree.log" | tail -1)
     [[ "$tree" =~ ^[0-9]+$ ]] || { echo "createtree failed, see $STATE/createtree.log"; exit 1; }
     echo "tree $tree"
 
     echo "== keys and server (port $PORT)"
     cat > "$STATE/env" <<EOF
-DATABASE_URL=postgresql://density:density@127.0.0.1:$PG_PORT/geopki_density
+DATABASE_URL=postgresql://scratch:scratch@127.0.0.1:$PG_PORT/geopki_scratch
 PRIVATE_KEY=$(openssl ecparam -name prime256v1 -genkey -noout -outform DER | base64 -w0)
 CERT_INSERT_KEY=$(openssl rand -hex 16)
 CLOG_ID=$tree
@@ -80,7 +80,7 @@ EOF
 }
 
 load() {
-    local file=${1:?usage: stack.sh load <file written by make_certs.py>}
+    local file=${1:?usage: stack.sh load <certificates file>}
     [ -f "$STATE/env" ] || { echo "not up"; exit 1; }
     set -a; . "$STATE/env"; set +a
     # insert in batches of 500, refusing anything that isn't synthetic

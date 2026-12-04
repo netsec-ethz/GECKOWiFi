@@ -4,7 +4,7 @@ The six certificates and 18 points of geopki's former regen-golden.sh, with
 types: WiFi, shop, lease, and one certificate with both WiFi and payment, so the
 vectors cover type filtering (map version 2). Plus one certificate that expired
 long ago: the release removes it, which exercises the expiry of entries. Ids
-start with "synth-" so lab/density/stack.sh accepts them.
+start with "synth-" so lab/golden/stack.sh accepts them.
 
     python3 lab/golden/golden_fixtures.py <out dir>   -> certs.json, points.json
 """
