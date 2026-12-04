@@ -102,7 +102,7 @@ class PortalHopsVerificationTest {
 
     @Test
     fun portalOnNetworkRegisteredWithoutPortal_isConflict() = runTest {
-        // No portal block: the network has no captive portal (geocert-schema.md, wifi.portal),
+        // No portal block: the network has no captive portal (geocert-wifi.md, wifi.portal),
         // so any login page on it is an impostor's.
         val noPortal = mangoA.copy(portal = null)
         val portal = listOf(

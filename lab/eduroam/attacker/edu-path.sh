@@ -11,7 +11,7 @@
 #   off  victim lands back on `lan` (192.168.247.0/24) under openNDS -> the
 #        withholding / captive-portal demo. DNS goes back to forwarding upstream.
 #
-# Why two bridges: `GeckoTest` (open SSID) stays on `lan` under openNDS no matter
+# Why two bridges: `Wipkingen Airport Free` (open SSID) stays on `lan` under openNDS no matter
 # what, so the withholding demo is untouched. Only the eduroam attacker SSID
 # moves. See lab/eduroam/attacker/README.md.
 #

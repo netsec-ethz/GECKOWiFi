@@ -1,7 +1,7 @@
 #!/bin/sh
 # First boot of vanilla OpenWrt on Router A:
 # recreates what A did under GL firmware - uplink via the laptop's internet
-# sharing, genuine captive portal (openNDS) for GeckoTest, DHCP reservation
+# sharing, genuine captive portal (openNDS) for Wipkingen Airport Free, DHCP reservation
 # for Router B - so `ssh mango-a`, B behind A and lab/scenarios/*.ps1 keep
 # working. Restored by `sysupgrade -f`, runs once, deleted by OpenWrt afterwards.
 # The eduroam SP role is added afterwards with lab/eduroam/openwrt/sp-legit.sh.
@@ -49,7 +49,7 @@ uci set firewall.gecko_ssh.proto='tcp'
 uci set firewall.gecko_ssh.dest_port='22'
 uci set firewall.gecko_ssh.target='ACCEPT'
 
-# Wi-Fi as before: open GeckoTest on channel 1, low TX power.
+# Wi-Fi as before: open Wipkingen Airport Free on channel 1, low TX power.
 # The interface section is named wifi2g like under GL, which lab/scenarios use.
 [ -n "$(uci -q get wireless.radio0)" ] || wifi config
 uci -q rename wireless.default_radio0='wifi2g'
@@ -58,7 +58,7 @@ uci set wireless.radio0.channel='1'
 uci set wireless.radio0.htmode='HT20'
 uci set wireless.radio0.country='DE'
 uci set wireless.radio0.txpower='5'
-uci set wireless.wifi2g.ssid='GeckoTest'
+uci set wireless.wifi2g.ssid='Wipkingen Airport Free'
 uci set wireless.wifi2g.encryption='none'
 uci set wireless.wifi2g.network='lan'
 uci set wireless.wifi2g.mode='ap'

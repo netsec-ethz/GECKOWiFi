@@ -24,7 +24,7 @@
 #   status
 #
 # The redirect lives in fw4's per-zone chain dstnat_edu, so it only affects edu
-# traffic - the lan/GeckoTest/openNDS path is never touched. A full fw4 reload
+# traffic - the lan/Wipkingen Airport Free/openNDS path is never touched. A full fw4 reload
 # clears the live set/rule (both are re-applied by this script, not by UCI), so
 # re-run `on` after any `/etc/init.d/firewall reload`.
 #

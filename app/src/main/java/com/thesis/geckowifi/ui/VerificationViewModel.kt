@@ -1292,7 +1292,7 @@ fun QueryRoute.label(): String = when (this) {
     QueryRoute.DEFAULT_ROUTE -> "Default connection"
 }
 
-/** "Wi-Fi (GeckoTest)" / "Mobile data". */
+/** "Wi-Fi (Wipkingen Airport Free)" / "Mobile data". */
 fun SavedLookup.viaDescription(): String = route + (viaSsid?.let { " ($it)" } ?: "")
 
 /** Local time of day, with the date when it isn't today. */

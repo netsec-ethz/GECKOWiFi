@@ -29,10 +29,10 @@ counts in one view.
 
 | SSID | Bridge | Demonstrates |
 |------|--------|--------------|
-| `GeckoTest` (open) | `br-lan` + openNDS | captive-portal / withholding (never changed by this toolkit) |
+| `Wipkingen Airport Free` (open) | `br-lan` + openNDS | captive-portal / withholding (never changed by this toolkit) |
 | `eduroam-lab` (attacker, `eduroam_b3`) | `br-edu` → NAT out WAN | **connectivity + sniff/intercept/phish surface** |
 
-`edu-path.sh` only moves the attacker eduroam SSID; the `GeckoTest` openNDS demo is
+`edu-path.sh` only moves the attacker eduroam SSID; the `Wipkingen Airport Free` openNDS demo is
 untouched.
 
 ## Typical run

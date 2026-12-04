@@ -27,7 +27,7 @@ android {
         buildConfig = true
     }
 
-    // Where the geopki server is reachable from, per test target - see LAB_SETUP.md.
+    // Where the geopki server is reachable from, per test target - see lab/README.md.
     // SHOW_DEMO_NETWORKS: the hardcoded FakeDemoNetworks entries only make sense
     // on the emulator; on the lab testbed they'd sit next to the real APs.
     flavorDimensions += "target"

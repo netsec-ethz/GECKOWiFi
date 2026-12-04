@@ -1,19 +1,17 @@
-# GeoCertificate format: geopki core + `wifi` extension
+# GeoCert format: geopki core + `wifi` extension
 
-The JSON format of a WiFi GeoCertificate as stored in the geopki map server
-and read by the app. geopki's certificate is generic: a core that binds a
-`domain` to areas, and named extensions for what a particular kind of
-certificate says (D28). A WiFi network is the `wifi` extension.
+The JSON format of a WiFi GeoCert as stored in the geopki map server and read
+by the app. geopki's certificate is generic: a core that binds a `domain` to
+areas, and named extensions for what a particular kind of certificate says. A
+WiFi network is the `wifi` extension.
 
 - geopki: the core in `pkg/crypto/certificate.go`, the extension and its
   validator in `pkg/extension/wifi` (with its own `README.md`).
 - App: `GeoCertificateFormat` reads the server's format into
-  `GeoCertificate`, which keeps the shape of the former flat schema v3, so
-  the rest of the app and saved data didn't change.
+  `GeoCertificate`, the app's own model (see *The app's model* below).
 
-Both must follow this document. Until 2026-10-22 the lab server stored the
-flat schema v3 (WiFi fields at the top level); the mapping is in *Former flat
-schema v3* below.
+Server and app must agree on every detail here: the certificate's hash covers
+its raw bytes.
 
 ## Rules that keep the schema stable
 
@@ -78,8 +76,9 @@ bytes, so both sides must read the same bytes the same way.
 }
 ```
 
-Lab examples: [`lab/certs/mango-a.json`](../lab/certs/mango-a.json) (captive
-portal), [`lab/certs/demo-eduroam.json`](../lab/certs/demo-eduroam.json) (stand-in
+Lab examples: [`lab/certs/wipkingen-airport.json`](../lab/certs/wipkingen-airport.json)
+(captive portal), [`lab/certs/eduroam-lab.json`](../lab/certs/eduroam-lab.json)
+(enterprise site in a federation), [`lab/certs/demo-eduroam.json`](../lab/certs/demo-eduroam.json) (stand-in
 hashes for the demo entries), [`lab/certs/ethz-eduroam.json`](../lab/certs/ethz-eduroam.json)
 (ETH's real eduroam, from its CAT profile, with `ca_certificates`).
 
@@ -132,7 +131,7 @@ hashes for the demo entries), [`lab/certs/ethz-eduroam.json`](../lab/certs/ethz-
 Web PKI validation, and a domain without pins never verifies.
 
 Absent, or without domains: the network has no captive portal. The operator
-registers all its portal domains (design decision 1), so a portal seen on such
+registers all its portal domains, so a portal seen on such
 a network is a `CONFLICT`, unless the certificate sets `ssid_shared`.
 
 ### Areas
@@ -150,14 +149,18 @@ is harmless while the app queries the full altitude range.
 1. Keep certificates that are inside their validity window, whose area reaches
    the device, and whose SSID matches. None left: `UNVERIFIED`.
 2. Set aside certificates with an unknown critical feature (rule 2).
-3. **Auth mode** (scenario A1): every mode the access point advertises must be
+3. **Auth mode**: every mode the access point advertises must be
    in `auth_modes` of at least one certificate, and an access point offering
    `wpa2-personal` must also offer `wpa3-personal` if that certificate
    registers it (no downgrade); otherwise the network is not what was
-   registered → `CONFLICT`. Certificates without `auth_modes` (v2)
-   are skipped. Works from the scan alone, no root.
-4. **Captive portal**: hop chain judged as in [portal-detection.md](portal-detection.md).
-5. **Enterprise**: the server seen in the EAP handshake is accepted by an
+   registered → `CONFLICT`. Certificates without `auth_modes` are skipped.
+   Works from the scan alone.
+4. **Captive portal**: the page chain is judged as in
+   [architecture.md](architecture.md#judging-an-open-network).
+5. **Enterprise**: GECKOGuard enforces the servers as pins in the profile it
+   installs ([architecture.md](architecture.md#joining-an-enterprise-network)).
+   A client that can see the EAP handshake, such as one inside the OS, judges
+   it as follows: the server is accepted by an
    `AuthServer` if its leaf key is pinned, or if a CA in its chain is pinned,
    that CA's signature over the chain was verified by the client, and the leaf
    carries one of `names`. Which servers apply depends on the user's realm:
@@ -195,11 +198,11 @@ Not enforced by the client, assumed by it:
   allowing it for the same domain (rotation), with SSIDs compared
   case-insensitively, as the client does.
 
-## Former flat schema v3
+## The app's model
 
-Before the extension format the lab server stored WiFi certificates flat. The
-app's `GeoCertificate` still has this shape (saved data uses it);
-`GeoCertificateFormat` maps the server's format onto it:
+The app keeps certificates in `GeoCertificate`, whose shape follows an earlier
+flat format (saved data uses it). `GeoCertificateFormat` maps the server's
+format onto it:
 
 | Flat v3 | Extension format |
 |---|---|
@@ -209,9 +212,6 @@ app's `GeoCertificate` still has this shape (saved data uses it);
 | `wifi.*` | `extensions.wifi.*` |
 | `portal` | `extensions.wifi.portal` |
 | `critical: []` | `critical: ["wifi"]` (other critical names carry over) |
-
-A certificate in the flat format has no `extensions`, so the app no longer
-reads it as a WiFi certificate.
 
 ## Not in the schema, deliberately
 
