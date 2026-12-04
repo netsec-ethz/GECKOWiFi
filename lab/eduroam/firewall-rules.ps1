@@ -6,8 +6,8 @@
 .DESCRIPTION
   Inbound from the ICS subnet only (192.168.137.0/24), like the existing
   "GeoPKI 1234" rule:
-    UDP 1812, 1814, 1816, 1818  RADIUS (legit, attacker B1, attacker B2, attacker B3 EAP-GTC).
-                               Direct to WSL in mirrored mode, or via lab/eduroam/udp-relay.py on NAT.
+    UDP 1812, 1814, 1816, 1818  RADIUS (legit, attacker B1, attacker B2, attacker B3 EAP-GTC),
+                               FreeRADIUS in WSL (mirrored networking).
     TCP 1235              realm-record server (lab/realm)
   Remove with: Get-NetFirewallRule -DisplayName 'GECKO eduroam*' | Remove-NetFirewallRule
 #>

@@ -9,8 +9,7 @@
                adapter as the home network (private). Then 'ips'.
     ips        Lab addresses on the lab adapter: .1 (ICS), .10 genuine portal,
                .20 attacker portal (the portal ones with SkipAsSource).
-    portproxy  Forward laptop:1234 to the map server at the current WSL address.
-    firewall   The inbound rules for map server, portal, RADIUS relay and realm
+    firewall   The inbound rules for map server, portal, RADIUS and realm
                server, from 192.168.137.0/24 only.
 #>
 param(
@@ -55,15 +54,6 @@ function Reset-Sharing {
   Start-Sleep -Seconds 4
 }
 
-function Set-PortProxy {
-  $ip = ((wsl hostname -I) -join ' ').Trim().Split(' ')[0]
-  if (-not $ip) { Write-Output 'WSL did not answer, nothing changed'; return }
-  netsh interface portproxy delete v4tov4 listenaddress=0.0.0.0 listenport=1234 2>$null | Out-Null
-  netsh interface portproxy add v4tov4 listenaddress=0.0.0.0 listenport=1234 connectaddress=$ip connectport=1234
-  Write-Output "portproxy 0.0.0.0:1234 -> ${ip}:1234"
-  netsh interface portproxy show v4tov4
-}
-
 function Set-FirewallRules {
   $rules = @(
     @{ n = 'GeoPKI 1234'; p = 'TCP'; port = '1234'; local = 'Any' },
@@ -91,14 +81,13 @@ function Set-FirewallRules {
   }
 }
 
-$known = 'ics', 'ips', 'portproxy', 'firewall'
+$known = 'ics', 'ips', 'firewall'
 foreach ($t in $Task -split ',') {
   if ($known -notcontains $t) { Write-Output "unknown task '$t'"; continue }
   Write-Output "== $t"
   switch ($t) {
     'ics' { Reset-Sharing; Add-LabAddresses }
     'ips' { Add-LabAddresses }
-    'portproxy' { Set-PortProxy }
     'firewall' { Set-FirewallRules }
   }
 }

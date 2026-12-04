@@ -1,10 +1,10 @@
-"""Minimal RADIUS reachability check (stdlib only), for the relay path.
+"""Minimal RADIUS reachability check (stdlib only).
 
 Sends one Access-Request (PAP, with Message-Authenticator) and checks that an
 answer with a valid Response Authenticator comes back, i.e. the packet
 reached a FreeRADIUS instance that knows the shared secret. Any answer
 (usually Access-Reject: the demo users only exist inside the EAP tunnel)
-proves the path; silence means the relay, the firewall or the secret is wrong.
+proves the path; silence means the firewall or the secret is wrong.
 
     python lab/eduroam/radius-ping.py 192.168.137.1 1812 <secret>
 """

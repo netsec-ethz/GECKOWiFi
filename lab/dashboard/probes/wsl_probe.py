@@ -122,7 +122,7 @@ def tail(path, lines=400):
 def radius_client_range(instance):
     try:
         with open(os.path.join(RADIUS, instance, "clients.conf")) as f:
-            m = re.search(r"client\s+wsl-relay\s*\{[^}]*?ipaddr\s*=\s*(\S+)", f.read(), re.S)
+            m = re.search(r"client\s+(?:lab-routers|wsl-relay)\s*\{[^}]*?ipaddr\s*=\s*(\S+)", f.read(), re.S)
             return m.group(1) if m else None
     except OSError:
         return None

@@ -22,7 +22,7 @@ import java.net.Socket
  * "done" criterion): the map server knows `eduroam-lab` at the lab location,
  * and the realm endpoint serves a record that verifies against the pinned key.
  * Skipped unless both are reachable at the device flavor's addresses, or at
- * GECKO_LAB_HOST (e.g. WSL's address, when the laptop's portproxy isn't set up).
+ * GECKO_LAB_HOST.
  */
 class EduroamLiveTest {
     private val eth = Pair(47.3763, 8.5480) // ETH main building, inside the lab area
