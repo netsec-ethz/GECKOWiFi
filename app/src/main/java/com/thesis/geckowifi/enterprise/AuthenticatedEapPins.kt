@@ -1,4 +1,4 @@
-package com.thesis.geckowifi.eduroam
+package com.thesis.geckowifi.enterprise
 
 import com.thesis.geckowifi.data.model.GeoCertificate
 import com.thesis.geckowifi.verification.pinnedCaCertificates

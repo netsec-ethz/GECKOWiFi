@@ -43,9 +43,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
-import com.thesis.geckowifi.eduroam.PinSource
-import com.thesis.geckowifi.eduroam.SignInPrompt
-import com.thesis.geckowifi.eduroam.UnusableAccount
+import com.thesis.geckowifi.enterprise.PinSource
+import com.thesis.geckowifi.enterprise.SignInPrompt
+import com.thesis.geckowifi.enterprise.UnusableAccount
 import com.thesis.geckowifi.ui.ChoiceRequest
 import com.thesis.geckowifi.ui.theme.Space
 

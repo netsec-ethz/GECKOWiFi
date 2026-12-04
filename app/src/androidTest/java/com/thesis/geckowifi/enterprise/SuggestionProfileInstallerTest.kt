@@ -1,4 +1,4 @@
-package com.thesis.geckowifi.eduroam
+package com.thesis.geckowifi.enterprise
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry

@@ -1,4 +1,4 @@
-package com.thesis.geckowifi.eduroam
+package com.thesis.geckowifi.enterprise
 
 import android.annotation.SuppressLint
 import android.content.Context
@@ -16,7 +16,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
 
-private const val TAG = "EduroamInstaller"
+private const val TAG = "EnterpriseInstaller"
 
 /**
  * Non-root [EnterpriseProfileInstaller]: installs the pinned profile as a

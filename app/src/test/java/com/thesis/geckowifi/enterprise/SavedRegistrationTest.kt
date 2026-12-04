@@ -1,16 +1,16 @@
-package com.thesis.geckowifi.eduroam
+package com.thesis.geckowifi.enterprise
 
 import com.thesis.geckowifi.ZURICH_AREA
 import com.thesis.geckowifi.data.local.SavedLookup
 import com.thesis.geckowifi.data.model.GeoCertificate
 import com.thesis.geckowifi.data.model.VerificationState
 import com.thesis.geckowifi.network.RsnProfile
-import com.thesis.geckowifi.eduroam.EduroamFixtures.now
-import com.thesis.geckowifi.eduroam.EduroamFixtures.otherKey
-import com.thesis.geckowifi.eduroam.EduroamFixtures.realmKey
-import com.thesis.geckowifi.eduroam.EduroamFixtures.record
-import com.thesis.geckowifi.eduroam.EduroamFixtures.sign
-import com.thesis.geckowifi.eduroam.EduroamFixtures.siteCert
+import com.thesis.geckowifi.enterprise.EnterpriseFixtures.now
+import com.thesis.geckowifi.enterprise.EnterpriseFixtures.otherKey
+import com.thesis.geckowifi.enterprise.EnterpriseFixtures.realmKey
+import com.thesis.geckowifi.enterprise.EnterpriseFixtures.record
+import com.thesis.geckowifi.enterprise.EnterpriseFixtures.sign
+import com.thesis.geckowifi.enterprise.EnterpriseFixtures.siteCert
 import com.thesis.geckowifi.verification.coversLocation
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull

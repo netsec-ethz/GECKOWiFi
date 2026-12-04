@@ -1,4 +1,4 @@
-package com.thesis.geckowifi.eduroam
+package com.thesis.geckowifi.enterprise
 
 import com.thesis.geckowifi.data.model.AAADomain
 import com.thesis.geckowifi.data.model.AuthServer
@@ -6,13 +6,13 @@ import com.thesis.geckowifi.data.model.EAPMethodSpec
 import com.thesis.geckowifi.data.model.EnterpriseIdentity
 import com.thesis.geckowifi.data.model.GeoCertificate
 import com.thesis.geckowifi.data.model.WiFiIdentity
-import com.thesis.geckowifi.eduroam.EduroamFixtures.ca
-import com.thesis.geckowifi.eduroam.EduroamFixtures.leaf
-import com.thesis.geckowifi.eduroam.EduroamFixtures.now
-import com.thesis.geckowifi.eduroam.EduroamFixtures.otherKey
-import com.thesis.geckowifi.eduroam.EduroamFixtures.realmKey
-import com.thesis.geckowifi.eduroam.EduroamFixtures.record
-import com.thesis.geckowifi.eduroam.EduroamFixtures.sign
+import com.thesis.geckowifi.enterprise.EnterpriseFixtures.ca
+import com.thesis.geckowifi.enterprise.EnterpriseFixtures.leaf
+import com.thesis.geckowifi.enterprise.EnterpriseFixtures.now
+import com.thesis.geckowifi.enterprise.EnterpriseFixtures.otherKey
+import com.thesis.geckowifi.enterprise.EnterpriseFixtures.realmKey
+import com.thesis.geckowifi.enterprise.EnterpriseFixtures.record
+import com.thesis.geckowifi.enterprise.EnterpriseFixtures.sign
 import com.thesis.geckowifi.verification.ObservedAuthServer
 import gecko.realm.SignedRealmRecord
 import okio.ByteString.Companion.toByteString

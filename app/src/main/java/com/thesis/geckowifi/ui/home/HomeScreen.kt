@@ -445,7 +445,7 @@ private fun supportingText(row: NetworkRow, ctx: ListContext, match: AdvertisedM
         if (connected) "Connected · $base" else base
     }
     is ScannedNetwork.FakeCaptivePortal -> "Simulated ${n.label}" + if (ctx.viewModel.labMode) ", presents ${n.presumedDomain}" else ""
-    is ScannedNetwork.FakeEduroam -> "Simulated ${n.label}" + if (ctx.viewModel.labMode) ", login server ${n.observed.displayName}" + (n.userRealm?.let { ", realm $it" } ?: "") else ""
+    is ScannedNetwork.FakeEnterprise -> "Simulated ${n.label}" + if (ctx.viewModel.labMode) ", login server ${n.observed.displayName}" + (n.userRealm?.let { ", realm $it" } ?: "") else ""
 }
 
 /** Open, Password or Enterprise, as in Android's Wi-Fi list. */

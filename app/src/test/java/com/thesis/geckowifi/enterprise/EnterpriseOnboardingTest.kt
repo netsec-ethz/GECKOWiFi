@@ -1,4 +1,4 @@
-package com.thesis.geckowifi.eduroam
+package com.thesis.geckowifi.enterprise
 
 import android.net.Network
 import com.thesis.geckowifi.data.model.GeoCertificate
@@ -8,11 +8,11 @@ import com.thesis.geckowifi.data.model.WiFiAuthMode
 import com.thesis.geckowifi.network.Association
 import com.thesis.geckowifi.network.AssociationSource
 import com.thesis.geckowifi.network.RsnProfile
-import com.thesis.geckowifi.eduroam.EduroamFixtures.now
-import com.thesis.geckowifi.eduroam.EduroamFixtures.realmKey
-import com.thesis.geckowifi.eduroam.EduroamFixtures.record
-import com.thesis.geckowifi.eduroam.EduroamFixtures.sign
-import com.thesis.geckowifi.eduroam.EduroamFixtures.siteCert
+import com.thesis.geckowifi.enterprise.EnterpriseFixtures.now
+import com.thesis.geckowifi.enterprise.EnterpriseFixtures.realmKey
+import com.thesis.geckowifi.enterprise.EnterpriseFixtures.record
+import com.thesis.geckowifi.enterprise.EnterpriseFixtures.sign
+import com.thesis.geckowifi.enterprise.EnterpriseFixtures.siteCert
 import com.thesis.geckowifi.verification.SiteCheck
 import com.thesis.geckowifi.verification.VerificationEngine
 import io.mockk.coEvery
@@ -169,7 +169,7 @@ class EnterpriseOnboardingTest {
         val joined = Association("96:83:c4:97:c2:47", WiFiAuthMode.WPA3_ENTERPRISE)
         val installer = RecordingInstaller()
         val outcome = flow(FakeTransport(true), eduroamSite(), installer = installer, joined = joined)
-            .connect(transitionAp, siteRegistering("wpa3-enterprise"), store.load(alice.id)!!, EduroamFixtures.pins(record()))
+            .connect(transitionAp, siteRegistering("wpa3-enterprise"), store.load(alice.id)!!, EnterpriseFixtures.pins(record()))
         assertEquals(true, outcome.connected)
         assertEquals(joined, outcome.joined)
         assertNull(outcome.downgrade)
@@ -181,7 +181,7 @@ class EnterpriseOnboardingTest {
         val installer = RecordingInstaller()
         val outcome = flow(FakeTransport(true), eduroamSite(), installer = installer,
             joined = Association("96:83:c4:97:c2:3a", WiFiAuthMode.WPA2_ENTERPRISE))
-            .connect(transitionAp, siteRegistering("wpa3-enterprise"), store.load(alice.id)!!, EduroamFixtures.pins(record()))
+            .connect(transitionAp, siteRegistering("wpa3-enterprise"), store.load(alice.id)!!, EnterpriseFixtures.pins(record()))
         assertEquals(false, outcome.connected)
         assertTrue(outcome.downgrade!!.contains("negotiated wpa2-enterprise"))
         assertEquals(listOf("eduroam-lab"), installer.removed)
@@ -193,7 +193,7 @@ class EnterpriseOnboardingTest {
         val installer = RecordingInstaller(wait = ConnectWait.Refused("Android reported that signing in to eduroam-lab failed"))
         val outcome = flow(FakeTransport(true), eduroamSite(), installer = installer,
             joined = Association("96:83:c4:97:c2:3a", WiFiAuthMode.WPA2_ENTERPRISE))
-            .connect(transitionAp, siteRegistering("wpa3-enterprise"), store.load(alice.id)!!, EduroamFixtures.pins(record()))
+            .connect(transitionAp, siteRegistering("wpa3-enterprise"), store.load(alice.id)!!, EnterpriseFixtures.pins(record()))
         assertEquals(false, outcome.connected)
         assertEquals("Android reported that signing in to eduroam-lab failed", outcome.refusedSignIn)
         assertNull(outcome.joined)
@@ -203,7 +203,7 @@ class EnterpriseOnboardingTest {
     @Test
     fun connect_timedOut_hasNoRefusal() = runTest {
         val outcome = flow(FakeTransport(true), eduroamSite(), installer = RecordingInstaller(connects = false))
-            .connect(transitionAp, siteRegistering("wpa3-enterprise"), store.load(alice.id)!!, EduroamFixtures.pins(record()))
+            .connect(transitionAp, siteRegistering("wpa3-enterprise"), store.load(alice.id)!!, EnterpriseFixtures.pins(record()))
         assertEquals(false, outcome.connected)
         assertNull(outcome.refusedSignIn)
     }
@@ -213,7 +213,7 @@ class EnterpriseOnboardingTest {
         val installer = RecordingInstaller()
         val suiteB = target.copy(profile = RsnProfile.fromCapabilities("[RSN-EAP_SUITE_B_192-GCMP-256][MFPR][MFPC][ESS]"))
         val outcome = flow(FakeTransport(true), eduroamSite(), installer = installer)
-            .connect(suiteB, siteRegistering("wpa3-enterprise-192"), store.load(alice.id)!!, EduroamFixtures.pins(record()))
+            .connect(suiteB, siteRegistering("wpa3-enterprise-192"), store.load(alice.id)!!, EnterpriseFixtures.pins(record()))
         assertTrue((outcome.install as InstallOutcome.Failed).reason.contains("192-bit"))
         assertTrue(installer.installed.isEmpty())
     }
@@ -222,8 +222,8 @@ class EnterpriseOnboardingTest {
     fun connect_refusesPinsOfAnotherFederation() = runTest {
         val installer = RecordingInstaller()
         val f = flow(FakeTransport(true), eduroamSite(), installer = installer)
-        val govroamPins = EduroamFixtures.pins(record(federation = "govroam"))
-        val thrown = runCatching { f.connect(target, EduroamFixtures.site("eduroam"), store.load(alice.id)!!, govroamPins) }.exceptionOrNull()
+        val govroamPins = EnterpriseFixtures.pins(record(federation = "govroam"))
+        val thrown = runCatching { f.connect(target, EnterpriseFixtures.site("eduroam"), store.load(alice.id)!!, govroamPins) }.exceptionOrNull()
         assertTrue(thrown is CredentialsRefused)
         assertTrue(installer.installed.isEmpty())
     }

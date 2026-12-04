@@ -1,4 +1,4 @@
-package com.thesis.geckowifi.eduroam
+package com.thesis.geckowifi.enterprise
 
 import android.net.wifi.WifiEnterpriseConfig
 import android.net.wifi.WifiNetworkSpecifier

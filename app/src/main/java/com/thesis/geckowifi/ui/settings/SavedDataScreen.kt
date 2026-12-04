@@ -30,7 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.thesis.geckowifi.data.local.SavedLookup
 import com.thesis.geckowifi.data.model.GeoCertificate
-import com.thesis.geckowifi.eduroam.SAVED_REGISTRATION_MAX_AGE
+import com.thesis.geckowifi.enterprise.SAVED_REGISTRATION_MAX_AGE
 import com.thesis.geckowifi.ui.SAVED_AREA_RADIUS_METERS
 import com.thesis.geckowifi.ui.VerificationViewModel
 import com.thesis.geckowifi.verification.currentAt

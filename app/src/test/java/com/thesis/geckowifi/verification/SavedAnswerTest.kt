@@ -124,8 +124,8 @@ class SavedAnswerTest {
         val now = java.time.Instant.parse("2026-10-28T10:00:00Z")
         val at = { ago: java.time.Duration -> now.minus(ago).toEpochMilli() }
         assertTrue(isRecentVerdict(at(java.time.Duration.ofMinutes(5)), now))
-        assertTrue(isRecentVerdict(at(com.thesis.geckowifi.eduroam.SAVED_REGISTRATION_MAX_AGE), now))
-        assertFalse(isRecentVerdict(at(com.thesis.geckowifi.eduroam.SAVED_REGISTRATION_MAX_AGE.plusMinutes(1)), now))
+        assertTrue(isRecentVerdict(at(com.thesis.geckowifi.enterprise.SAVED_REGISTRATION_MAX_AGE), now))
+        assertFalse(isRecentVerdict(at(com.thesis.geckowifi.enterprise.SAVED_REGISTRATION_MAX_AGE.plusMinutes(1)), now))
         assertFalse(isRecentVerdict(at(java.time.Duration.ofDays(2)), now))
     }
 }

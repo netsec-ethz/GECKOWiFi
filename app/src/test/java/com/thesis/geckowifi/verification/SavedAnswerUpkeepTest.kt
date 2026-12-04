@@ -1,7 +1,7 @@
 package com.thesis.geckowifi.verification
 
 import com.thesis.geckowifi.data.local.SavedLookup
-import com.thesis.geckowifi.eduroam.SAVED_REGISTRATION_MAX_AGE
+import com.thesis.geckowifi.enterprise.SAVED_REGISTRATION_MAX_AGE
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

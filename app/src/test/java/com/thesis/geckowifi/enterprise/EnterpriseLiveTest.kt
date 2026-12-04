@@ -1,4 +1,4 @@
-package com.thesis.geckowifi.eduroam
+package com.thesis.geckowifi.enterprise
 
 import com.thesis.geckowifi.data.model.VerificationState
 import com.thesis.geckowifi.data.model.AdvertisedSecurity
@@ -24,7 +24,7 @@ import java.net.Socket
  * Skipped unless both are reachable at the device flavor's addresses, or at
  * GECKO_LAB_HOST.
  */
-class EduroamLiveTest {
+class EnterpriseLiveTest {
     private val eth = Pair(47.3763, 8.5480) // ETH main building, inside the lab area
     private val host = System.getenv("GECKO_LAB_HOST") ?: "192.168.137.1"
 

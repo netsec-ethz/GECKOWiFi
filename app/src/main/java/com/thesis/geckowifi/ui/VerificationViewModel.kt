@@ -18,8 +18,8 @@ import com.thesis.geckowifi.data.local.RegistrationCache
 import com.thesis.geckowifi.data.local.SavedLookup
 import com.thesis.geckowifi.data.local.SavedRealmRecord
 import com.thesis.geckowifi.data.local.StoredVerdict
-import com.thesis.geckowifi.eduroam.DataSource
-import com.thesis.geckowifi.eduroam.usableSavedRegistration
+import com.thesis.geckowifi.enterprise.DataSource
+import com.thesis.geckowifi.enterprise.usableSavedRegistration
 import com.thesis.geckowifi.verification.appliesAt
 import com.thesis.geckowifi.verification.coversLocation
 import com.thesis.geckowifi.verification.distanceMeters
@@ -29,15 +29,15 @@ import com.thesis.geckowifi.verification.SavedAnswerUpkeep
 import com.thesis.geckowifi.verification.savedAnswerUpkeep
 import com.thesis.geckowifi.data.remote.MapHeadAnswer
 import com.thesis.geckowifi.data.local.VerdictStore
-import com.thesis.geckowifi.eduroam.AccountStore
-import com.thesis.geckowifi.eduroam.Decision
-import com.thesis.geckowifi.eduroam.EnterpriseOnboarding
-import com.thesis.geckowifi.eduroam.EnterpriseProfileInstaller
-import com.thesis.geckowifi.eduroam.EnterpriseStep
-import com.thesis.geckowifi.eduroam.EnterpriseTarget
-import com.thesis.geckowifi.eduroam.PinCheck
-import com.thesis.geckowifi.eduroam.PinSource
-import com.thesis.geckowifi.eduroam.QueryArea
+import com.thesis.geckowifi.enterprise.AccountStore
+import com.thesis.geckowifi.enterprise.Decision
+import com.thesis.geckowifi.enterprise.EnterpriseOnboarding
+import com.thesis.geckowifi.enterprise.EnterpriseProfileInstaller
+import com.thesis.geckowifi.enterprise.EnterpriseStep
+import com.thesis.geckowifi.enterprise.EnterpriseTarget
+import com.thesis.geckowifi.enterprise.PinCheck
+import com.thesis.geckowifi.enterprise.PinSource
+import com.thesis.geckowifi.enterprise.QueryArea
 import com.thesis.geckowifi.discovery.HopSource
 import com.thesis.geckowifi.discovery.RedirectProbeSource
 import com.thesis.geckowifi.location.LocationFix
@@ -925,7 +925,7 @@ class VerificationViewModel(
                         lat = fix.latitude, lng = fix.longitude, altitude = null,
                         radiusMeters = effectiveRadius(fix), ssid = fake.ssid
                     )
-                    is ScannedNetwork.FakeEduroam -> engine.verifyEnterprise(
+                    is ScannedNetwork.FakeEnterprise -> engine.verifyEnterprise(
                         networkKey = "fake:${fake.ssid}:${fake.label}",
                         observed = fake.observed,
                         userRealm = fake.userRealm,
@@ -936,12 +936,12 @@ class VerificationViewModel(
                     is ScannedNetwork.Real -> return@launch
                 }
                 val mode = when (fake) {
-                    is ScannedNetwork.FakeEduroam -> "Demo entry: login server compared"
+                    is ScannedNetwork.FakeEnterprise -> "Demo entry: login server compared"
                     else -> "Demo entry: login page compared"
                 }
                 publish(fake.ssid, fake.bssid, fake.bssid ?: fake.ssid, result, fix,
                     modeDescription = mode, joined = false, isDemo = true,
-                    isEnterprise = fake is ScannedNetwork.FakeEduroam)
+                    isEnterprise = fake is ScannedNetwork.FakeEnterprise)
             } finally {
                 activeCheck = null
             }

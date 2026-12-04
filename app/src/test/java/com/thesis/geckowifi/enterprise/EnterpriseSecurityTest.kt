@@ -1,11 +1,11 @@
-package com.thesis.geckowifi.eduroam
+package com.thesis.geckowifi.enterprise
 
 import com.thesis.geckowifi.data.model.WiFiAuthMode
 import com.thesis.geckowifi.data.model.WiFiAuthMode.WPA2_ENTERPRISE
 import com.thesis.geckowifi.data.model.WiFiAuthMode.WPA3_ENTERPRISE
 import com.thesis.geckowifi.data.model.WiFiAuthMode.WPA3_ENTERPRISE_192
-import com.thesis.geckowifi.eduroam.EapSecurity.WPA2
-import com.thesis.geckowifi.eduroam.EapSecurity.WPA3
+import com.thesis.geckowifi.enterprise.EapSecurity.WPA2
+import com.thesis.geckowifi.enterprise.EapSecurity.WPA3
 import com.thesis.geckowifi.network.Akm
 import com.thesis.geckowifi.network.Cipher
 import com.thesis.geckowifi.network.RsnProfile

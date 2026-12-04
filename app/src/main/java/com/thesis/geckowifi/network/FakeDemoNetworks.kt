@@ -41,7 +41,7 @@ object FakeDemoNetworks {
         SSID eduroam, federation eduroam, realm ethz.ch, server radius.ethz.ch
         pinned by its CA (NLEW...). The hashes are stand-ins, not real keys.
          */
-        ScannedNetwork.FakeEduroam(
+        ScannedNetwork.FakeEnterprise(
             ssid = "eduroam",
             bssid = "DE:AD:BE:EF:00:03",
             label = "benign demo",
@@ -53,7 +53,7 @@ object FakeDemoNetworks {
             userRealm = "ethz.ch"
         ),
         // Same server name, but a rogue CA: what an evil twin running its own RADIUS presents.
-        ScannedNetwork.FakeEduroam(
+        ScannedNetwork.FakeEnterprise(
             ssid = "eduroam",
             bssid = "DE:AD:BE:EF:00:04",
             label = "evil-twin demo",
@@ -65,7 +65,7 @@ object FakeDemoNetworks {
             userRealm = "ethz.ch"
         ),
         // A visitor from another institution: EAP is proxied to their home server.
-        ScannedNetwork.FakeEduroam(
+        ScannedNetwork.FakeEnterprise(
             ssid = "eduroam",
             bssid = "DE:AD:BE:EF:00:05",
             label = "visitor demo",

@@ -1,4 +1,4 @@
-package com.thesis.geckowifi.eduroam
+package com.thesis.geckowifi.enterprise
 
 import android.content.SharedPreferences
 import android.security.keystore.KeyGenParameterSpec

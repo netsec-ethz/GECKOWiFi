@@ -84,7 +84,7 @@ sealed class ScannedNetwork {
      * the RADIUS server's certificate chain, plus the realm of the user's own
      * identity. No real handshake is involved for this entry.
      */
-    data class FakeEduroam(
+    data class FakeEnterprise(
         override val ssid: String,
         override val bssid: String?,
         val label: String,

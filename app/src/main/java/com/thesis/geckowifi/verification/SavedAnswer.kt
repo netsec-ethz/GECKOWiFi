@@ -2,7 +2,7 @@ package com.thesis.geckowifi.verification
 
 import com.thesis.geckowifi.data.local.SavedLookup
 import com.thesis.geckowifi.data.remote.GeckoResponse
-import com.thesis.geckowifi.eduroam.SAVED_REGISTRATION_MAX_AGE
+import com.thesis.geckowifi.enterprise.SAVED_REGISTRATION_MAX_AGE
 import java.time.Duration
 import java.time.Instant
 import kotlin.math.asin

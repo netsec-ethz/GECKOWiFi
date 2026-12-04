@@ -4,22 +4,22 @@ import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import com.thesis.geckowifi.eduroam.AccountInfo
-import com.thesis.geckowifi.eduroam.AccountStore
-import com.thesis.geckowifi.eduroam.ConnectOutcome
-import com.thesis.geckowifi.eduroam.CredentialsRefused
-import com.thesis.geckowifi.eduroam.Decision
-import com.thesis.geckowifi.eduroam.EnterpriseOnboarding
-import com.thesis.geckowifi.eduroam.EnterpriseProfileInstaller
-import com.thesis.geckowifi.eduroam.EnterpriseSite
-import com.thesis.geckowifi.eduroam.EnterpriseStep
-import com.thesis.geckowifi.eduroam.EnterpriseTarget
-import com.thesis.geckowifi.eduroam.InstallOutcome
-import com.thesis.geckowifi.eduroam.OnboardingReport
-import com.thesis.geckowifi.eduroam.PinCheck
-import com.thesis.geckowifi.eduroam.QueryArea
-import com.thesis.geckowifi.eduroam.SignInPrompt
-import com.thesis.geckowifi.eduroam.decide
+import com.thesis.geckowifi.enterprise.AccountInfo
+import com.thesis.geckowifi.enterprise.AccountStore
+import com.thesis.geckowifi.enterprise.ConnectOutcome
+import com.thesis.geckowifi.enterprise.CredentialsRefused
+import com.thesis.geckowifi.enterprise.Decision
+import com.thesis.geckowifi.enterprise.EnterpriseOnboarding
+import com.thesis.geckowifi.enterprise.EnterpriseProfileInstaller
+import com.thesis.geckowifi.enterprise.EnterpriseSite
+import com.thesis.geckowifi.enterprise.EnterpriseStep
+import com.thesis.geckowifi.enterprise.EnterpriseTarget
+import com.thesis.geckowifi.enterprise.InstallOutcome
+import com.thesis.geckowifi.enterprise.OnboardingReport
+import com.thesis.geckowifi.enterprise.PinCheck
+import com.thesis.geckowifi.enterprise.QueryArea
+import com.thesis.geckowifi.enterprise.SignInPrompt
+import com.thesis.geckowifi.enterprise.decide
 import com.thesis.geckowifi.location.LocationFix
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -45,7 +45,7 @@ data class EnterpriseRun(
  */
 data class SavedInput(
     val certificates: List<com.thesis.geckowifi.data.model.GeoCertificate>,
-    val source: com.thesis.geckowifi.eduroam.DataSource.Saved,
+    val source: com.thesis.geckowifi.enterprise.DataSource.Saved,
     val record: (federation: String, realm: String) -> ByteArray?
 )
 
@@ -128,7 +128,7 @@ class EnterpriseController(
             val decision = decideOn(report)
             // A visitor's record wasn't saved: onboarding can fetch it.
             val missingRecord = (decision is Decision.NeedAccount || decision is Decision.Block && !decision.hostile) &&
-                report.checks.any { it is PinCheck.Missing && it.cause == com.thesis.geckowifi.eduroam.MissingCause.NOT_SAVED }
+                report.checks.any { it is PinCheck.Missing && it.cause == com.thesis.geckowifi.enterprise.MissingCause.NOT_SAVED }
             if (!missingRecord) return report to decision
         }
         val report = onboarding.check(target, area, accounts) { onStep(target, it) }

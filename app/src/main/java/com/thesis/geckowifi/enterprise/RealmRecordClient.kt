@@ -1,4 +1,4 @@
-package com.thesis.geckowifi.eduroam
+package com.thesis.geckowifi.enterprise
 
 import android.net.Network
 import com.thesis.geckowifi.BuildConfig

@@ -1,10 +1,10 @@
-package com.thesis.geckowifi.eduroam
+package com.thesis.geckowifi.enterprise
 
 import com.thesis.geckowifi.data.model.VerificationResult
 import com.thesis.geckowifi.data.model.VerificationState
-import com.thesis.geckowifi.eduroam.EduroamFixtures.pins
-import com.thesis.geckowifi.eduroam.EduroamFixtures.record
-import com.thesis.geckowifi.eduroam.EduroamFixtures.site
+import com.thesis.geckowifi.enterprise.EnterpriseFixtures.pins
+import com.thesis.geckowifi.enterprise.EnterpriseFixtures.record
+import com.thesis.geckowifi.enterprise.EnterpriseFixtures.site
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -53,7 +53,7 @@ class EnterpriseMatchingTest {
 
     @Test
     fun siteWithoutEnterpriseRegistration_isNoSite() {
-        val open = EduroamFixtures.siteCert("eduroam", emptyList()).let { it.copy(wifi = it.wifi.copy(enterprise = null)) }
+        val open = EnterpriseFixtures.siteCert("eduroam", emptyList()).let { it.copy(wifi = it.wifi.copy(enterprise = null)) }
         assertNull(EnterpriseSite.from("eduroam-lab", listOf(open)))
     }
 

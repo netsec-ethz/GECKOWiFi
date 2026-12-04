@@ -1,7 +1,7 @@
-package com.thesis.geckowifi.eduroam
+package com.thesis.geckowifi.enterprise
 
-import com.thesis.geckowifi.eduroam.EduroamFixtures.pins
-import com.thesis.geckowifi.eduroam.EduroamFixtures.record
+import com.thesis.geckowifi.enterprise.EnterpriseFixtures.pins
+import com.thesis.geckowifi.enterprise.EnterpriseFixtures.record
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

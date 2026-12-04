@@ -12,7 +12,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
-import com.thesis.geckowifi.eduroam.AccountInfo
+import com.thesis.geckowifi.enterprise.AccountInfo
 import com.thesis.geckowifi.ui.EnterpriseController
 import com.thesis.geckowifi.ui.MAX_CHECK_RADIUS_METERS
 import com.thesis.geckowifi.ui.timeText

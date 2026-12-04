@@ -1,4 +1,4 @@
-package com.thesis.geckowifi.eduroam
+package com.thesis.geckowifi.enterprise
 
 import com.thesis.geckowifi.data.model.AAADomain
 import com.thesis.geckowifi.data.model.AuthServer
@@ -21,7 +21,7 @@ import java.time.Instant
 import java.util.Base64
 
 /** Test material for the eduroam path: a realm key, signed records, the lab chains in `eap-chains/`. */
-object EduroamFixtures {
+object EnterpriseFixtures {
     val now: Instant = Instant.parse("2026-10-20T12:00:00Z")
 
     val realmKey: KeyPair = ecKey()
@@ -31,7 +31,7 @@ object EduroamFixtures {
     val leaf: X509Certificate = pem("genuine-leaf")
 
     fun pem(name: String): X509Certificate =
-        EduroamFixtures::class.java.getResourceAsStream("/eap-chains/$name.pem")!!.use {
+        EnterpriseFixtures::class.java.getResourceAsStream("/eap-chains/$name.pem")!!.use {
             CertificateFactory.getInstance("X.509").generateCertificate(it) as X509Certificate
         }
 
