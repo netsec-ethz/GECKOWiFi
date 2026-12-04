@@ -65,10 +65,9 @@ sealed class ScannedNetwork {
     }
 
     /**
-     * Stands in for a captive-portal login domain + presented SPKI hash that
-     * [com.thesis.geckowifi.capability.PcapSniCapture]/[com.thesis.geckowifi.capability.RootPacketCapture]
-     * would observe from real traffic, once wired up. Skips detection
-     * entirely to exercise only the verification logic downstream of it.
+     * A demo entry: a captive-portal login domain and the key it presented,
+     * without a real network. Skips detection to exercise only the
+     * verification logic downstream of it.
      */
     data class FakeCaptivePortal(
         override val ssid: String,
@@ -79,17 +78,16 @@ sealed class ScannedNetwork {
     ) : ScannedNetwork()
 
     /**
-     * Stands in for what an EAP probe would observe from a real 802.1X
-     * handshake (root-only, see [com.thesis.geckowifi.capability.SupplicantCertSource]):
-     * the RADIUS server's certificate chain, plus the realm of the user's own
-     * identity. No real handshake is involved for this entry.
+     * A demo entry: what a client inside the OS would see of an 802.1X
+     * handshake, the RADIUS server's certificate chain plus the realm of the
+     * user's own identity. No real handshake is involved.
      */
     data class FakeEnterprise(
         override val ssid: String,
         override val bssid: String?,
         val label: String,
         val observed: ObservedAuthServer,
-        /** Realm of the user's eduroam identity (`user@realm`); decides local user vs. visitor. */
+        /** Realm of the user's identity (`user@realm`); decides local user vs. visitor. */
         val userRealm: String?,
         val advertised: AdvertisedSecurity = AdvertisedSecurity(setOf(WiFiAuthMode.WPA2_ENTERPRISE))
     ) : ScannedNetwork()

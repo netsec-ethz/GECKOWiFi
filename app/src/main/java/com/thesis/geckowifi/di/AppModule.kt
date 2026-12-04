@@ -3,7 +3,6 @@ package com.thesis.geckowifi.di
 import android.content.Context
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import com.thesis.geckowifi.capability.Capabilities
 import com.thesis.geckowifi.data.local.HistoryStore
 import com.thesis.geckowifi.data.local.InMemoryHistoryStore
 import com.thesis.geckowifi.data.local.SharedPrefsTrustPreferenceStore
@@ -23,6 +22,7 @@ import com.thesis.geckowifi.enterprise.SpecifierOnboardingSession
 import com.thesis.geckowifi.enterprise.SuggestionProfileInstaller
 import com.thesis.geckowifi.location.LocationProvider
 import com.thesis.geckowifi.network.NetworkObserver
+import com.thesis.geckowifi.network.WifiInfoAssociation
 import com.thesis.geckowifi.ui.VerificationViewModel
 import com.thesis.geckowifi.verification.VerificationEngine
 import com.thesis.geckowifi.verification.CertProbe
@@ -55,7 +55,7 @@ object AppModule {
         PortalCheckLog(File(appContext.getExternalFilesDir(null) ?: appContext.filesDir, "portal-checks"))
     }
 
-    /** The user's enterprise accounts (docs/eduroam-decisions.md, D19); the prefs file of the first prototype, so its account migrates. */
+    /** The user's enterprise accounts. The prefs file keeps the first prototype's name, so its account migrates. */
     val accountStore: AccountStore by lazy {
         KeystoreAccountStore(appContext.getSharedPreferences("gecko_eduroam", Context.MODE_PRIVATE))
     }
@@ -68,7 +68,6 @@ object AppModule {
         SharedPrefsVerdictStore(appContext.getSharedPreferences("gecko_verdicts", Context.MODE_PRIVATE))
     }
 
-    /** Non-root for now (docs/eduroam-decisions.md, D1); a root installer would be chosen here. */
     val profileInstaller: EnterpriseProfileInstaller by lazy { SuggestionProfileInstaller(appContext) }
 
     /**
@@ -84,7 +83,7 @@ object AppModule {
             },
             realmClientFor = { network -> RealmRecordClient(network = network) },
             installer = profileInstaller,
-            association = Capabilities.associationSource(appContext)
+            association = WifiInfoAssociation(appContext)
         )
     }
 

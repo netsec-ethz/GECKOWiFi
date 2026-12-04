@@ -57,13 +57,6 @@ fun Set<WiFiAuthMode>.securityNames(): String =
     if (isEmpty()) "unrecognised" else sortedBy { it.ordinal }.joinToString(" and ") { it.displayName() }
 
 /**
- * The root-only login-server check offered for a registered enterprise network
- * ([com.thesis.geckowifi.ui.VerificationViewModel.checkLoginServer]).
- * [connected]: the device is on this network now; the check needs that.
- */
-data class LoginServerCheck(val connected: Boolean, val onCheck: () -> Unit)
-
-/**
  * What GECKO knows about a network, from the scan and the map answer, before
  * (or apart from) connecting: its access points ([accessPoints]) and, if it is
  * registered here ([match] not null), the registration. Opened two ways:
@@ -90,7 +83,6 @@ fun RegistrationSheet(
     match: AdvertisedMatch?,
     onDismiss: () -> Unit,
     onConnectAnyway: (() -> Unit)?,
-    loginServerCheck: LoginServerCheck? = null,
     latest: CheckDetail? = null,
     onOpenCheck: (String) -> Unit = {},
     savedAt: Long? = null
@@ -198,24 +190,6 @@ fun RegistrationSheet(
                     }
                     Text(v.title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = Space.sm))
                     TextButton(onClick = { onOpenCheck(check.id) }, modifier = Modifier.padding(top = Space.xs)) { Text("Details") }
-                }
-            }
-
-            if (mismatch == null && enterprise != null && loginServerCheck != null) {
-                SectionCard("Login server") {
-                    Text(
-                        if (loginServerCheck.connected)
-                            "GECKO can compare the login server of your current connection with the registration. " +
-                                "Start the check, then turn Wi-Fi off and on so your device connects again."
-                        else
-                            "Connect to ${network.ssid} in your device's settings first. GECKO then compares its login server with the registration.",
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                    Button(
-                        onClick = loginServerCheck.onCheck,
-                        enabled = loginServerCheck.connected,
-                        modifier = Modifier.padding(top = Space.md)
-                    ) { Text("Check login server") }
                 }
             }
 

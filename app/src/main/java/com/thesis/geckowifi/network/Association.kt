@@ -11,11 +11,7 @@ import com.thesis.geckowifi.data.model.WiFiAuthMode
  */
 data class Association(val bssid: String?, val mode: WiFiAuthMode?)
 
-/**
- * Reads the current [Association]. Non-root: [WifiInfoAssociation]; root:
- * [com.thesis.geckowifi.capability.SupplicantAssociation]. Chosen by
- * [com.thesis.geckowifi.capability.Capabilities.associationSource].
- */
+/** Reads the current [Association]; on Android from `WifiInfo` ([WifiInfoAssociation]). */
 interface AssociationSource {
     suspend fun current(): Association?
 }
@@ -42,26 +38,3 @@ fun modeFromWifiInfo(securityType: Int, apRequiresPmf: Boolean): WiFiAuthMode? =
     else -> null
 }
 
-/**
- * `wpa_cli status` output (`bssid=`, `key_mgmt=`, `pmf=`, `pairwise_cipher=`,
- * `wpa_state=`). wpa_supplicant prints `pmf=1|2` only while PMF is in use.
- * Null mode unless `wpa_state=COMPLETED`, or for a key management this app doesn't know.
- */
-fun parseSupplicantStatus(status: String): Association {
-    val fields = status.lineSequence().mapNotNull { line ->
-        line.trim().split('=', limit = 2).takeIf { it.size == 2 }?.let { it[0] to it[1] }
-    }.toMap()
-    val keyMgmt = fields["key_mgmt"].orEmpty()
-    val pmf = fields["pmf"].let { it == "1" || it == "2" }
-    val mode = when {
-        fields["wpa_state"] != "COMPLETED" -> null
-        "SUITE-B-192" in keyMgmt || "EAP-SHA384" in keyMgmt -> WiFiAuthMode.WPA3_ENTERPRISE_192
-        "EAP" in keyMgmt || "802.1X" in keyMgmt -> if (pmf) WiFiAuthMode.WPA3_ENTERPRISE else WiFiAuthMode.WPA2_ENTERPRISE
-        "SAE" in keyMgmt -> WiFiAuthMode.WPA3_PERSONAL
-        "PSK" in keyMgmt -> WiFiAuthMode.WPA2_PERSONAL
-        keyMgmt == "OWE" -> WiFiAuthMode.OWE
-        keyMgmt == "NONE" -> if (fields["pairwise_cipher"].orEmpty().startsWith("WEP")) WiFiAuthMode.WEP else WiFiAuthMode.OPEN
-        else -> null
-    }
-    return Association(fields["bssid"]?.lowercase(), mode)
-}

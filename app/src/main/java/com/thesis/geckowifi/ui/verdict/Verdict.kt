@@ -149,11 +149,6 @@ fun CheckDetail.verdict(): Verdict {
                 "The network's login page didn't respond, so there was nothing to compare.",
                 Icons.Outlined.CloudOff
             )
-            CheckFailure.SERVER_UNREADABLE -> Verdict(
-                Tone.NEUTRAL, "Not checked", "Couldn't read the login server",
-                "No handshake with the login server was seen, or this device doesn't report its certificate. Reconnect to $name while the check is running and try again.",
-                Icons.Outlined.CloudOff
-            )
             CheckFailure.SERVER_NOT_CONFIRMED -> Verdict(
                 Tone.NEUTRAL, "Not connected", "Couldn't check $name",
                 "GECKO couldn't confirm the login server of $name, so it didn't connect. This is usually a connection problem, not an attack. Try again, or join it in Android's settings.",

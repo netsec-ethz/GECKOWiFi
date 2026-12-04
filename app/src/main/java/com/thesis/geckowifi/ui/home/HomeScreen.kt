@@ -153,10 +153,6 @@ fun HomeScreen(
             match = match,
             onDismiss = { sheetFor = null },
             onConnectAnyway = if (network.isOpen && !busy) ({ sheetFor = null; connect(network) }) else null,
-            loginServerCheck = if (match != null && viewModel.rootAvailable && !network.isOpen && !busy) LoginServerCheck(
-                connected = viewModel.isConnectedTo(network.ssid),
-                onCheck = { sheetFor = null; viewModel.checkLoginServer(network) }
-            ) else null,
             latest = viewModel.latestVerdictFor(network.ssid),
             onOpenCheck = { id -> sheetFor = null; onOpenCheck(id) },
             savedAt = viewModel.registrationsSavedAt

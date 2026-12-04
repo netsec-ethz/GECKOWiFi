@@ -235,7 +235,6 @@ private val stepLabels = mapOf(
     CheckStep.LOOKUP to "Looking up what's registered here",
     CheckStep.PORTAL to "Following the login page",
     CheckStep.COMPARE to "Comparing with the registration",
-    CheckStep.SERVER to "Waiting for the login server. Reconnect to the network now",
     CheckStep.ONBOARD to "Checking the network",
     CheckStep.CONFIRM to "Confirming the login server",
     CheckStep.CONNECT to "Connecting with your account"

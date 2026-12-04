@@ -54,7 +54,6 @@ import com.thesis.geckowifi.verification.LocationLookup
 import com.thesis.geckowifi.verification.LookupStatus
 import com.thesis.geckowifi.verification.VerificationEngine
 import com.thesis.geckowifi.verification.matchAdvertised
-import com.thesis.geckowifi.capability.Capabilities
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -81,7 +80,7 @@ enum class QueryRoute { MOBILE_DATA, JOINED_WIFI, DEFAULT_ROUTE }
 
 /** Why a check ended without a verdict from the map server, so the UI can say it in plain words. */
 enum class CheckFailure {
-    SERVER_UNREADABLE, JOIN_FAILED, PORTAL_FAILED, LOW_ACCURACY,
+    JOIN_FAILED, PORTAL_FAILED, LOW_ACCURACY,
     /** Enterprise: GECKO couldn't confirm the login server for any fitting account, so no password went out. */
     SERVER_NOT_CONFIRMED,
     /** Enterprise: the GECKO onboarding session didn't come up (declined, out of range, server certificate). */
@@ -171,9 +170,6 @@ const val UPKEEP_CHECK_INTERVAL_MS = 5 * 60_000L
 /** After the device joins a Wi-Fi network: waits before each attempt, until the saved answer is current (D26). */
 private val JOIN_LOOKUP_DELAYS_MS = listOf(3_000L, 10_000L, 30_000L)
 
-/** How long the login-server check waits for the user to reconnect and the EAP handshake to run. */
-const val HANDSHAKE_CAPTURE_SECONDS = 60
-
 /**
  * A completed check bundled with the query context it was made with. Kept for
  * the whole session (newest first in [VerificationViewModel.checks]) so every
@@ -214,7 +210,7 @@ data class CheckDetail(
  * The steps of a check, in the order the app runs them (README "How a check works").
  * Enterprise networks use [ONBOARD], [CONFIRM], [CONNECT] (docs/eduroam-decisions.md, D20).
  */
-enum class CheckStep { JOIN, LOOKUP, PORTAL, SERVER, COMPARE, ONBOARD, CONFIRM, CONNECT }
+enum class CheckStep { JOIN, LOOKUP, PORTAL, COMPARE, ONBOARD, CONFIRM, CONNECT }
 
 /** A check that is still running: which steps it has and which one is in progress. */
 data class ActiveCheck(val ssid: String, val bssid: String?, val steps: List<CheckStep>, val current: CheckStep)
@@ -356,12 +352,7 @@ class VerificationViewModel(
         trustPreferences.labMode = enabled
     }
 
-    /** Whether the root-only login-server check is available (GECKO's system-level stand-in). */
-    var rootAvailable by mutableStateOf(false)
-        private set
-
     init {
-        viewModelScope.launch(Dispatchers.IO) { rootAvailable = Capabilities.hasRoot }
         // Verdicts from earlier sessions: History and the status card know them after a restart.
         checks = verdictStore?.all().orEmpty().map { it.toCheckDetail() }
         dropExpiredLookup(java.time.Instant.now())
@@ -399,51 +390,6 @@ class VerificationViewModel(
 
     /** Whether the device itself is connected to [ssid] (via its own settings, with the user's account). */
     fun isConnectedTo(ssid: String): Boolean = networkObserver.connectedSsid().equals(ssid, ignoreCase = true)
-
-    /**
-     * Root: checks the login server of the enterprise network the device is
-     * connected to. Captures the next EAP handshake (the user reconnects while
-     * this runs), then judges the server's chain against the registration
-     * ([VerificationEngine.verifyEnterpriseChain]), with the realm of the
-     * account the connection uses (from the supplicant, as the OS would know
-     * it) deciding local user vs. visitor. Read-only: it observes the device's
-     * own handshake and reports what the server presented; it doesn't change
-     * or stop the connection.
-     */
-    fun checkLoginServer(network: ScannedNetwork.Real) {
-        if (activeCheck != null) return
-        val fix = location ?: return
-        val networkKey = network.bssid ?: network.ssid
-        val steps = listOf(CheckStep.SERVER, CheckStep.LOOKUP, CheckStep.COMPARE)
-        step(network, steps, CheckStep.SERVER)
-        checkJob = viewModelScope.launch {
-            try {
-                val source = Capabilities.certificateSource()
-                val chain = source.captureHandshake(HANDSHAKE_CAPTURE_SECONDS)
-                if (chain == null || !chain.isComplete) {
-                    val reason = if (chain == null) "no EAP handshake seen within $HANDSHAKE_CAPTURE_SECONDS s"
-                        else "the supplicant reported the server's chain without certificates (cert_in_cb not applied?)"
-                    publish(network.ssid, network.bssid, networkKey,
-                        VerificationResult(VerificationState.UNREACHABLE, chain?.subjects?.firstOrNull().orEmpty(), reason = reason),
-                        fix, modeDescription = "Your connection: login server", failure = CheckFailure.SERVER_UNREADABLE,
-                        isEnterprise = true)
-                    return@launch
-                }
-                step(network, steps, CheckStep.LOOKUP)
-                rebindGeckoClient()
-                step(network, steps, CheckStep.COMPARE)
-                val result = engine.verifyEnterpriseChain(
-                    networkKey, chain.certificates, source.accountRealm(),
-                    fix.latitude, fix.longitude, null, effectiveRadius(fix),
-                    ssid = network.ssid, advertised = network.advertised
-                )
-                publish(network.ssid, network.bssid, networkKey, result, fix,
-                    modeDescription = "Your connection: login server compared", isEnterprise = true)
-            } finally {
-                activeCheck = null
-            }
-        }
-    }
 
     fun onPermissionResult(granted: Boolean) {
         hasLocationPermission = granted
