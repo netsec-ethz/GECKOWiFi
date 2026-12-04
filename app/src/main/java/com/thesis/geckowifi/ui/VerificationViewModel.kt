@@ -87,15 +87,15 @@ enum class CheckFailure {
     ONBOARDING_FAILED,
     /**
      * Enterprise: the pinned profile is installed, but the device stayed on another Wi-Fi network; Android
-     * doesn't switch from a working network to a suggested one by itself (docs/eduroam-decisions.md, D27).
+     * doesn't switch from a working network to a suggested one by itself.
      */
     ANDROID_STAYED,
     /**
      * Enterprise: the pinned profile is installed and an access point for the SSID is in range, yet sign-in
      * did not complete within the connect timeout. A genuine network lets the pinned profile authenticate
      * against the registered login server; an impostor that cannot present that server fails the same way,
-     * before any password is sent. Without root GECKO cannot read the server certificate to tell the two
-     * apart (docs/eduroam-decisions.md, D1), so this is a caution surfaced as a NEUTRAL verdict, never a
+     * before any password is sent. As an app, GECKO cannot read the server certificate to tell the two
+     * apart, so this is a caution surfaced as a NEUTRAL verdict, never a
      * CONFLICT (which stays reserved for proof). Distinguished from the plain "not joined yet" case only by
      * the SSID still being in range.
      */
@@ -103,7 +103,7 @@ enum class CheckFailure {
 }
 
 /**
- * What an enterprise connection was based on (docs/eduroam-decisions.md, D19),
+ * What an enterprise connection was based on,
  * for the evidence screen: who logged in, where the pins came from, and what
  * happened to each saved account that fitted.
  */
@@ -133,10 +133,10 @@ const val MAX_QUERY_RADIUS_METERS = 253
 const val ACCURACY_TO_RADIUS = 1.6
 
 /**
- * The widest check (lab/density/README.md): it covers nearly all indoor fixes,
+ * The widest check: it covers nearly all indoor fixes,
  * and the answer grows with the radius squared. A fix that would need more
  * (accuracy worse than [MAX_CHECK_ACCURACY_METERS]) is refused rather than
- * queried narrower, which risks a silent miss (docs/experiments.md, L3), or
+ * queried narrower, which risks a silent miss, or
  * wider, which costs megabytes in a dense area.
  */
 const val MAX_CHECK_RADIUS_METERS = 100
@@ -154,7 +154,7 @@ fun checkRadius(settingMeters: Int, accuracyMeters: Float): Int =
 
 /**
  * Radius of the area the home list's lookup asks for and the saved answer then
- * covers (docs/eduroam-decisions.md, D26): the widest query the encoder allows,
+ * covers: the widest query the encoder allows,
  * so the saved answer still applies after a walk across the building, not only
  * within one GPS fix. The list itself only shows what reaches the device.
  */
@@ -162,12 +162,12 @@ const val SAVED_AREA_RADIUS_METERS = MAX_QUERY_RADIUS_METERS
 
 /**
  * How often, while the app is visible, GECKO checks whether the saved answer
- * still covers the device and is recent (D26). Only the check is periodic: it
+ * still covers the device and is recent. Only the check is periodic: it
  * looks the place up only when [savedAnswerUpkeep] says so.
  */
 const val UPKEEP_CHECK_INTERVAL_MS = 5 * 60_000L
 
-/** After the device joins a Wi-Fi network: waits before each attempt, until the saved answer is current (D26). */
+/** After the device joins a Wi-Fi network: waits before each attempt, until the saved answer is current. */
 private val JOIN_LOOKUP_DELAYS_MS = listOf(3_000L, 10_000L, 30_000L)
 
 /**
@@ -202,13 +202,13 @@ data class CheckDetail(
     val enterprise: EnterpriseEvidence? = null,
     /** Restored from [VerdictStore] after a restart: a summary only, no hops. */
     val restored: Boolean = false,
-    /** Where the registration data behind this verdict came from and when, in words (D21). */
+    /** Where the registration data behind this verdict came from and when, in words. */
     val dataSource: String? = null
 )
 
 /**
  * The steps of a check, in the order the app runs them (README "How a check works").
- * Enterprise networks use [ONBOARD], [CONFIRM], [CONNECT] (docs/eduroam-decisions.md, D20).
+ * Enterprise networks use [ONBOARD], [CONFIRM], [CONNECT].
  */
 enum class CheckStep { JOIN, LOOKUP, PORTAL, COMPARE, ONBOARD, CONFIRM, CONNECT }
 
@@ -224,7 +224,7 @@ class VerificationViewModel(
     private val historyStore: HistoryStore,
     private val trustPreferences: TrustPreferenceStore,
     private val checkLog: PortalCheckLog? = null,
-    /** Where portal hops come from; the redirect probe until root traffic observation exists. */
+    /** Where portal hops come from. */
     private val hopSource: HopSource = RedirectProbeSource(),
     enterpriseOnboarding: EnterpriseOnboarding? = null,
     accountStore: AccountStore? = null,
@@ -247,7 +247,7 @@ class VerificationViewModel(
         ) else null
 
     /**
-     * The last verified map answer, kept across restarts (D21): what the
+     * The last verified map answer, kept across restarts: what the
      * "Saved GECKO data" screen shows, and what lets an enterprise network be
      * joined without onboarding.
      */
@@ -277,7 +277,7 @@ class VerificationViewModel(
         cache = decisionCache,
         encoder = geoQueryEncoder
     ).also { e ->
-        // A portal network blocks the map server until login: judge with the saved answer then (D25).
+        // A portal network blocks the map server until login: judge with the saved answer then.
         e.savedAnswer = { lat, lng, radius, _ -> savedAnswer(savedLookup, lat, lng, radius, java.time.Instant.now()) }
     }
 
@@ -334,7 +334,7 @@ class VerificationViewModel(
      * than [ACCURACY_TO_RADIUS] x the reported accuracy, capped at
      * [MAX_CHECK_RADIUS_METERS]. A radius narrower than the real uncertainty
      * can miss the device's true position, so the registration isn't returned
-     * and the check goes silently UNVERIFIED (see docs/experiments.md, L3).
+     * and the check goes silently UNVERIFIED.
      * Checks refuse a fix that isn't [preciseEnough], so the cap only ever
      * applies to the setting.
      */
@@ -364,7 +364,7 @@ class VerificationViewModel(
                     enterprise?.refreshInstalled()
                     // Before the lookups below: a portal page may already be on its way to the user.
                     if (joined) checkDeviceJoin(ssid)
-                    // A WiFi-only device can usually reach the map server once it is on a network (D26).
+                    // A WiFi-only device can usually reach the map server once it is on a network.
                     if (joined) {
                         // A new network may need a moment (DHCP, the AP's own portal setup): a few tries, until the
                         // saved answer is current here or the device moves on. Nothing is fetched if it already is.
@@ -378,7 +378,7 @@ class VerificationViewModel(
                 }
             }
         }
-        // Also when the internet comes back otherwise, e.g. after a captive portal's login (D26).
+        // Also when the internet comes back otherwise, e.g. after a captive portal's login.
         runCatching {
             networkObserver.watchInternet { viewModelScope.launch(Dispatchers.Main) { ensureFresh() } }
         }
@@ -410,7 +410,7 @@ class VerificationViewModel(
     fun refresh(userInitiated: Boolean = false) = update(force = true, userInitiated = userInitiated)
 
     /**
-     * Re-scans nearby networks and keeps the saved answer useful (D26): looks
+     * Re-scans nearby networks and keeps the saved answer useful: looks
      * the place up only if [savedAnswerUpkeep] says so, confirms an aging answer
      * against the server's map head, and otherwise shows the saved answer. What
      * every automatic update calls: opening the app, the periodic check,
@@ -465,7 +465,7 @@ class VerificationViewModel(
         }
     }
 
-    /** Looks up the whole saved area around [fix] and saves the answer (D26). */
+    /** Looks up the whole saved area around [fix] and saves the answer. */
     private suspend fun lookUpSavedArea(fix: LocationFix, userInitiated: Boolean) {
         rebindGeckoClient()
         val lookup = engine.registeredHere(
@@ -474,7 +474,7 @@ class VerificationViewModel(
             // Not fix.altitude - see the doc comment below on why this
             // query deliberately never narrows by device altitude.
             altitude = null,
-            // The whole saved area (D26); applyLookup narrows the list to the device.
+            // The whole saved area; applyLookup narrows the list to the device.
             radiusMeters = SAVED_AREA_RADIUS_METERS
         )
         applyLookup(lookup, fix, viaSsid = deviceSsid, radiusMeters = SAVED_AREA_RADIUS_METERS)
@@ -517,7 +517,7 @@ class VerificationViewModel(
     }
 
     /**
-     * Keeps the saved answer useful while the app is visible (D26): checks every
+     * Keeps the saved answer useful while the app is visible: checks every
      * [UPKEEP_CHECK_INTERVAL_MS] whether it still covers the device and is
      * recent, and looks up only when it doesn't. Runs until cancelled; the UI
      * ties it to the started lifecycle, so nothing runs (and no location is
@@ -562,7 +562,7 @@ class VerificationViewModel(
     private var boundRoute = QueryRoute.DEFAULT_ROUTE
 
     /**
-     * What tapping a network does (docs/eduroam-decisions.md, D20): open
+     * What tapping a network does: open
      * networks are joined and checked, enterprise networks GECKO can onboard on
      * go through the enterprise flow, everything else is Android's to join.
      */
@@ -579,7 +579,7 @@ class VerificationViewModel(
     /**
      * Why GECKO can or can't sign in to an enterprise network here, for the
      * row's second line and the tap: [SIGN_IN] where it can onboard or holds a
-     * usable saved registration (D21); [NEEDS_LOOKUP] when the SSID is
+     * usable saved registration; [NEEDS_LOOKUP] when the SSID is
      * registered here but the saved answer can't be used, so a new lookup
      * would help; [NOT_REGISTERED] when the map's answer has nothing for it;
      * [UNKNOWN] when there is no answer to go by.
@@ -594,7 +594,7 @@ class VerificationViewModel(
         else -> EnterpriseAccess.UNKNOWN
     }
 
-    /** Whether a fresh saved registration lets GECKO sign in to [ssid] here without onboarding (D21). */
+    /** Whether a fresh saved registration lets GECKO sign in to [ssid] here without onboarding. */
     fun hasUsableSavedRegistration(ssid: String): Boolean {
         val fix = location ?: return false
         return savedInputFor(ssid, fix, effectiveRadius(fix)) != null
@@ -652,7 +652,7 @@ class VerificationViewModel(
         val now = java.time.Instant.now()
         dropExpiredLookup(now)
         val saved = savedLookup
-        // Only where the saved answer is complete (D26): elsewhere an empty list would claim "nothing registered".
+        // Only where the saved answer is complete: elsewhere an empty list would claim "nothing registered".
         if (lookup.status == LookupStatus.UNREACHABLE && saved != null && showSaved(fix)) return
         registeredHere = lookup.certificates
         certLookup = lookup.status
@@ -680,7 +680,7 @@ class VerificationViewModel(
         else -> "Couldn't reach the map server, so GECKO doesn't know what's registered here."
     }
 
-    /** Deletes the saved answer once it is too old to be used anywhere (D26); realm records expire on their own. */
+    /** Deletes the saved answer once it is too old to be used anywhere; realm records expire on their own. */
     private fun dropExpiredLookup(now: java.time.Instant) {
         if (savedLookup?.isExpired(now) == true) {
             registrationCache?.clearLookup()
@@ -703,7 +703,7 @@ class VerificationViewModel(
     }
 
     /**
-     * Forgets everything GECKO saved (D21): registrations, realm records,
+     * Forgets everything GECKO saved: registrations, realm records,
      * verdicts and History. Accounts and the Wi-Fi profiles GECKO installed stay.
      */
     fun clearSavedData() {
@@ -945,7 +945,7 @@ class VerificationViewModel(
                 }
                 // A cached verdict must never survive a (re)join: the BSSID a key is
                 // keyed on can be spoofed, so an attacker taking over that BSSID would
-                // otherwise inherit an earlier VERIFIED (see docs/acceptance-criteria.md, AC22).
+                // otherwise inherit an earlier VERIFIED.
                 engine.onNetworkChanged(networkKey)
                 step(network, steps, CheckStep.LOOKUP)
                 rebindGeckoClient()
@@ -970,7 +970,7 @@ class VerificationViewModel(
      *
      * Only for SSIDs registered here (live or saved answer), so an
      * unregistered network such as a travel router is left alone. Runs right
-     * after the join, without root: Android's own sign-in notification for
+     * after the join, so Android's own sign-in notification for
      * the portal can still appear before the verdict.
      */
     private fun checkDeviceJoin(ssid: String) {
@@ -1106,12 +1106,12 @@ class VerificationViewModel(
     }
 
     /**
-     * Records an enterprise connection attempt (docs/eduroam-decisions.md, D19,
-     * D20) like any other check: status card, History, warning on attack signs.
+     * Records an enterprise connection attempt like any other check: status
+     * card, History, warning on attack signs.
      * The connection is the device's own (a suggestion), so `joined = false`.
      */
     /**
-     * Whether an access point for [ssid] is in the latest scan - a non-root "the network is here right now"
+     * Whether an access point for [ssid] is in the latest scan - a "the network is here right now"
      * signal, used to tell a refused sign-in apart from a network simply out of range (see
      * [CheckFailure.AUTH_NOT_COMPLETED]).
      */
@@ -1138,7 +1138,7 @@ class VerificationViewModel(
                     "before the password was sent (${(decision as Decision.Proceed).why})")
             run.installFailure != null -> Triple(VerificationState.REGISTERED, null, run.installFailure)
             else -> {
-                // Android doesn't leave a working network for a suggestion by itself (D27).
+                // Android doesn't leave a working network for a suggestion by itself.
                 val stayedOn = deviceSsid?.takeUnless { it.equals(run.target.ssid, ignoreCase = true) }
                 val refused = run.connect?.refusedSignIn
                 when {

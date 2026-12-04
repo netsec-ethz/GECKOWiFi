@@ -33,7 +33,7 @@ counts in one view.
 | `eduroam-lab` (attacker, `eduroam_b3`) | `br-edu` → NAT out WAN | **connectivity + sniff/intercept/phish surface** |
 
 `edu-path.sh` only moves the attacker eduroam SSID; the `GeckoTest` openNDS demo is
-untouched. See decision **D29** in `docs/eduroam-decisions.md`.
+untouched.
 
 ## Typical run
 
@@ -59,8 +59,8 @@ lab/eduroam/attacker/edu-path.sh off           # back to withholding
 - B runs its own DNS, so Router A is out of the resolver path.
 - Only Router B is reconfigured.
 
-Residual caveat: B's *upstream* is still daisy-chained A → laptop → home line
-(`docs/lab-setup.md`), so the victim's egress IP is your home line's. That doesn't
+Residual caveat: B's *upstream* is still daisy-chained A → laptop → home line,
+so the victim's egress IP is your home line's. That doesn't
 change B's power over the victim (gateway/DNS/DHCP are B's); it only matters if you
 run A and B online simultaneously and need to tell the egress paths apart. In the
 evil-twin scenario (genuine jammed, victim on attacker) only B is live, so it's a

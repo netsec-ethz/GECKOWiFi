@@ -43,7 +43,7 @@ class RealmRecordClient(
             }
         }.build()
 ) {
-    /** The record of [realm] within [federation] (D19). */
+    /** The record of [realm] within [federation]. */
     suspend fun fetch(federation: String, realm: String): RealmFetch = withContext(Dispatchers.IO) {
         try {
             client.newCall(Request.Builder().url("$baseUrl/v1/realm/${federation.lowercase()}/${realm.lowercase()}").get().build()).execute().use { response ->

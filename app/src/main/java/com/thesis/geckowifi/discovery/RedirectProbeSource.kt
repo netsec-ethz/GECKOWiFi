@@ -22,7 +22,7 @@ import javax.net.ssl.X509TrustManager
 private const val TAG = "PortalDiscovery"
 
 /**
- * Captive-portal discovery without root, the way Android itself detects
+ * Captive-portal discovery the way Android itself detects
  * portals: request a plain-HTTP URL that normally answers 204 and follow
  * whatever the network sends back - hop by hop, by hand, recording each hop's
  * TLS key.
@@ -34,7 +34,7 @@ private const val TAG = "PortalDiscovery"
  *
  * Only redirects are followed (3xx Location, HTML meta refresh) - never form
  * submissions or links, so hops that need a user click (e.g. the payment
- * delegate) are not seen here; see docs/portal-detection.md.
+ * delegate) are not seen here.
  */
 class RedirectProbeSource(
     private val probeUrl: String = DEFAULT_PROBE_URL,

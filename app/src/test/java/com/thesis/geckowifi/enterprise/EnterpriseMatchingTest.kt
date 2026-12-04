@@ -10,7 +10,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** [matchAccounts] and [decide]: which account goes where (docs/eduroam-decisions.md, D19, D2). */
+/** [matchAccounts] and [decide]: which account goes where. */
 class EnterpriseMatchingTest {
     private val alice = AccountInfo("a", "alice@homeuni.test")
     private val bob = AccountInfo("b", "bob@otheruni.test")

@@ -6,7 +6,7 @@ import android.net.wifi.WifiManager
 import android.os.Build
 
 /**
- * Non-root [AssociationSource]: `WifiInfo` of the current connection (BSSID needs
+ * The Android [AssociationSource]: `WifiInfo` of the current connection (BSSID needs
  * the location permission the app already holds) and, on API 31+, its
  * `getCurrentSecurityType()`. The joined AP's MFPR bit comes from the last scan
  * ([modeFromWifiInfo]). Below API 31 the mode is unknown and only the BSSID is reported.

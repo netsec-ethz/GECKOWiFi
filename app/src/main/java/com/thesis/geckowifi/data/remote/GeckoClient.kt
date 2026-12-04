@@ -83,7 +83,7 @@ sealed class GeckoResponse {
         val mapRootHash: String? = null,
         /**
          * Set when this isn't a live answer but a saved one standing in for an
-         * unreachable server (docs/eduroam-decisions.md, D21, D25): when it was
+         * unreachable server: when it was
          * fetched (epoch millis). Its proof was checked when it arrived.
          */
         val savedAt: Long? = null
@@ -114,8 +114,7 @@ class GeckoClient(
      * own login server) could simply block or interfere with the
      * verification query itself - silently defeating the whole mechanism
      * without breaking any cryptography, since a blocked query surfaces as
-     * [GeckoResponse.Unreachable], which correctly never warns anyone. See
-     * docs/app-design.md's "GECKO connectivity channel" section. Pass
+     * [GeckoResponse.Unreachable], which correctly never warns anyone. Pass
      * `NetworkObserver.cellularNetwork()` here when available; `null` (the
      * default) uses whatever OkHttp/the system would normally route through.
      */
@@ -128,14 +127,14 @@ class GeckoClient(
      * cellular). Falling back here is logged, not silent, and is a real
      * security tradeoff worth being honest about: it reintroduces exactly
      * the WiFi-can-block-its-own-verification weakness binding to cellular
-     * was meant to close (docs/app-design.md). Fine for this prototype;
+     * was meant to close. Fine for this prototype;
      * a production build should probably surface this as a visible warning
      * rather than silently degrading.
      */
     private val fallbackClient: OkHttpClient? = if (network != null) OkHttpClient() else null,
     /**
      * If set, a signed map head older than this is rejected as a possible
-     * replay (see docs/experiments.md, R2): an attacker who replays an
+     * replay: an attacker who replays an
      * older, still-validly-signed answer - one from before a certificate was
      * registered, revoked or re-keyed - would otherwise have it accepted.
      *
@@ -235,7 +234,7 @@ class GeckoClient(
                     return@withContext GeckoResponse.Unreachable("malformed response: ${e.message}")
                 }
 
-                // Completeness the other direction (see docs/acceptance-criteria.md, AC3)
+                // Completeness the other direction
                 // is part of verifyResponse: with `?c`, every certificate the signed
                 // tree lists as WiFi must come with its body. A missing one was
                 // withheld - an attacker on the (cleartext) query path stripping it
@@ -254,7 +253,7 @@ class GeckoClient(
                     return@withContext GeckoResponse.ProofFailure(e.message ?: "proof verification failed")
                 }
 
-                // Freshness (see docs/experiments.md, R2). Only meaningful when the
+                // Freshness. Only meaningful when the
                 // server re-signs the map head on a schedule, so it is opt-in - see
                 // maxMapHeadAge's doc for why it is off by default on this testbed.
                 val maxAge = maxMapHeadAge
@@ -297,8 +296,8 @@ class GeckoClient(
     /**
      * The map server's current signed map head (`GET /v1/get-smh`, a few hundred
      * bytes), to tell whether a saved answer is still current without
-     * downloading it again (D26): the same root hash means the same map. Like
-     * a replayed full answer (docs/experiments.md, R2), a replayed old map head
+     * downloading it again: the same root hash means the same map. Like
+     * a replayed full answer, a replayed old map head
      * would pass: freshness of the map head is open either way.
      */
     suspend fun currentMapHead(): MapHeadAnswer {
@@ -371,7 +370,7 @@ class GeckoClient(
          * (or, with gzip, a tiny but huge-when-unpacked) body and exhaust the
          * app's memory. Real answers stay far below: a few MB for a 100 m check
          * in a dense business district, about 10 MB for the network list's
-         * 253 m lookup in a city centre (lab/density/README.md).
+         * 253 m lookup in a city centre.
          */
         const val MAX_ANSWER_BYTES = 32_000_000L
 
@@ -430,7 +429,7 @@ private fun GeckoResponse.outcome(): String = when (this) {
  */
 /**
  * Whether a signed map head is too old to trust, given the current time and a
- * maximum age (all in nanoseconds; the map head's time base, see R2 in docs/experiments.md). A map
+ * maximum age (all in nanoseconds, the map head's time base). A map
  * head timestamped in the future (negative age, e.g. device-clock skew) is not
  * treated as stale.
  */

@@ -3,8 +3,7 @@ package com.thesis.geckowifi.network
 import com.thesis.geckowifi.verification.ObservedAuthServer
 
 /**
- * PROTOTYPE-ONLY fake network entries. See docs/app-design.md and
- * docs/prototype-decisions.md.
+ * Simulated network entries for demos without the lab hardware.
  *
  * Each pair (benign/evil-twin) shares the SAME [ScannedNetwork.ssid] - that
  * is the point: an evil twin is defined by presenting an identical visible

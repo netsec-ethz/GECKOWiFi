@@ -24,7 +24,7 @@ import java.time.Duration
 import java.time.Instant
 
 /**
- * The saved answer standing in for an unreachable map server (D25): when it
+ * The saved answer standing in for an unreachable map server: when it
  * applies, and that a portal check judges with it and says so.
  */
 class SavedAnswerTest {
@@ -58,7 +58,7 @@ class SavedAnswerTest {
     }
 
     /**
-     * D26: outside its area the answer may lack registrations, also more of the same SSID, so a
+     * Outside its area the answer may lack registrations, also more of the same SSID, so a
      * certificate for the SSID that reaches the new spot is no longer enough.
      */
     @Test

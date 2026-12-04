@@ -74,7 +74,7 @@ class LiveFixtureTest {
     }
 
     /**
-     * Completeness (see docs/acceptance-criteria.md AC3, and GeckoClient): the honest
+     * Completeness (see GeckoClient): the honest
      * captured `?c` response delivers every WiFi certificate its proof lists, and a
      * stripped copy - same signed nodes, certificate bytes removed - is rejected
      * as withholding by verifyResponse, against real server bytes.

@@ -40,8 +40,8 @@ data class EnterpriseRun(
 )
 
 /**
- * A saved registration that lets the flow skip onboarding (docs/eduroam-decisions.md,
- * D21): the applicable certificates, where they came from, and the saved realm records.
+ * A saved registration that lets the flow skip onboarding: the applicable
+ * certificates, where they came from, and the saved realm records.
  */
 data class SavedInput(
     val certificates: List<com.thesis.geckowifi.data.model.GeoCertificate>,
@@ -56,7 +56,7 @@ data class SignInRequest(val target: EnterpriseTarget, val fix: LocationFix, val
 data class ChoiceRequest(val run: EnterpriseRun, val options: List<PinCheck.Pinned>)
 
 /**
- * Drives the generic enterprise flow (docs/eduroam-decisions.md, D19, D20)
+ * Drives the generic enterprise flow
  * for the network list: tap → onboarding check → [decide] → connect, or ask
  * for an account / a choice in between. Holds the state of the sign-in sheet
  * and the account chooser; reports steps and results to the view model.
@@ -68,7 +68,7 @@ class EnterpriseController(
     private val installer: EnterpriseProfileInstaller,
     private val onStep: (EnterpriseTarget, EnterpriseStep?) -> Unit,
     private val onResult: (EnterpriseRun) -> Unit,
-    /** A usable saved registration for the target here and now, or null (D21). */
+    /** A usable saved registration for the target here and now, or null. */
     private val savedFor: (EnterpriseTarget, LocationFix, QueryArea) -> SavedInput? = { _, _, _ -> null },
     /** Realm records fetched over an onboarding session, to be saved for next time. */
     private val onRecordsFetched: (Map<Pair<String, String>, ByteArray>) -> Unit = {}
@@ -112,7 +112,7 @@ class EnterpriseController(
     }
 
     /**
-     * Phase 1 and the decision (D21): from a saved registration when there is a
+     * Phase 1 and the decision: from a saved registration when there is a
      * usable one, so no onboarding is needed; onboarding when there is none, or
      * when the saved data lacks a visitor's realm record and the network
      * supports GECKO onboarding.

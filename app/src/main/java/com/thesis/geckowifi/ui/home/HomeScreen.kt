@@ -70,8 +70,8 @@ import com.thesis.geckowifi.verification.LookupStatus
  * The app's one main screen: what the device is connected to and whether
  * GECKO vouches for it (the status card), then the networks to pick from.
  *
- * Picking a network is the only decision the user makes: tapping it connects
- * (docs/eduroam-decisions.md, D20). Open networks are joined and checked,
+ * Picking a network is the only decision the user makes: tapping it connects.
+ * Open networks are joined and checked,
  * enterprise networks go through GECKO's onboarding (asking for an account
  * only when none fits), password networks are Android's to join. The info
  * button shows a network's registration. Lab mode adds the access-point
@@ -264,7 +264,7 @@ private fun ListContext.matchOf(row: NetworkRow): AdvertisedMatch? =
     row.accessPoints.firstNotNullOfOrNull { matchOf(it) as? AdvertisedMatch.Mismatch } ?: matchOf(row.primary)
 
 /**
- * What tapping a row does (docs/eduroam-decisions.md, D20): connect. A network
+ * What tapping a row does: connect. A network
  * that contradicts its registration shows the warning first; the network the
  * device is already on through GECKO opens its last result instead of
  * connecting again; what GECKO can't handle goes to Android's Wi-Fi settings.

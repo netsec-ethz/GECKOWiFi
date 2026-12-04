@@ -5,7 +5,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.time.Duration.Companion.hours
 
-/** [isMapHeadStale]: the replay guard (see docs/experiments.md, R2). */
+/** [isMapHeadStale]: the replay guard. */
 class MapHeadFreshnessTest {
 
     private val maxAge = 24.hours.inWholeNanoseconds

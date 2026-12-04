@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Checks the three RADIUS instances with eapol_test, from inside WSL, against
-# what the demo relies on (docs/eduroam-demo.md). Start the instances first
+# what the demo relies on. Start the instances first
 # (run.sh). Uses the localhost client (secret testing123), not the relay.
 #
 #   bash lab/eduroam/radius/test-radius.sh

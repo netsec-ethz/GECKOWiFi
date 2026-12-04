@@ -35,7 +35,7 @@ android {
         create("emulator") {
             dimension = "target"
             buildConfigField("String", "GEOPKI_URL", "\"http://10.0.2.2:1234\"")
-            // Signed realm records (lab/realm, docs/eduroam-demo.md).
+            // Signed realm records (lab/realm).
             buildConfigField("String", "REALM_URL", "\"http://10.0.2.2:1235\"")
             buildConfigField("boolean", "SHOW_DEMO_NETWORKS", "true")
         }

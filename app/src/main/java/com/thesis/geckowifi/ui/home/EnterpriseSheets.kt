@@ -50,8 +50,8 @@ import com.thesis.geckowifi.ui.ChoiceRequest
 import com.thesis.geckowifi.ui.theme.Space
 
 /**
- * What the sheet says, from the network's registration (docs/eduroam-decisions.md,
- * D19): the federation's name, or the operator's name and its realms. Never
+ * What the sheet says, from the network's registration: the federation's
+ * name, or the operator's name and its realms. Never
  * "eduroam" unless the registration says so.
  */
 fun SignInPrompt.explanation(): String {

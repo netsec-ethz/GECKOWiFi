@@ -24,7 +24,7 @@ import java.io.File
 import java.time.Instant
 import java.util.Base64
 
-/** Which realm records and site registrations yield pins, and which don't (docs/eduroam-decisions.md, D2). */
+/** Which realm records and site registrations yield pins, and which don't. */
 class AuthenticatedEapPinsTest {
 
     private fun verify(bytes: ByteArray, realm: String = "homeuni.test", at: Instant = now, federation: String = "eduroam") =
@@ -50,7 +50,7 @@ class AuthenticatedEapPinsTest {
         assertTrue(pins.source is PinSource.RealmRecord)
     }
 
-    // --- federation scoping (docs/eduroam-decisions.md, D19) ---
+    // --- federation scoping ---
 
     @Test
     fun pinsCarryTheRecordsFederation() {

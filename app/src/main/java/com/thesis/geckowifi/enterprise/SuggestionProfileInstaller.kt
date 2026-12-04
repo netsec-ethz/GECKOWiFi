@@ -19,7 +19,7 @@ import kotlin.coroutines.resume
 private const val TAG = "EnterpriseInstaller"
 
 /**
- * Non-root [EnterpriseProfileInstaller]: installs the pinned profile as a
+ * The Android [EnterpriseProfileInstaller]: installs the pinned profile as a
  * `WifiNetworkSuggestion`, as an app replacing eduroam CAT would.
  *
  * Prototype costs (a system component wouldn't have them): Android asks once

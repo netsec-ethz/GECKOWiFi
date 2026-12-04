@@ -23,7 +23,7 @@ type Config struct {
 	VenueName string `json:"venue_name"`
 	Sites     []Site `json:"sites"`
 
-	// Optional experiment behaviour (see docs/experiments.md). Absent = a
+	// Optional experiment behaviour. Absent = a
 	// plain portal that serves its own sites over TLS, which is the genuine
 	// router A role and the simplest attacker (S1/S2: own key, own domain).
 	Scenario *Scenario `json:"scenario,omitempty"`

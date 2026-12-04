@@ -8,9 +8,9 @@ import android.net.Network
  * judges hops, the check log records them.
  *
  * Deliberately source-agnostic: the redirect probe fills every field from its
- * own requests; a future traffic observer (root, pcap/SNI) would only know
+ * own requests; a traffic observer inside the OS would only know
  * [host]/[scheme] from the wire and get [presentedSpkiHash] by probing the
- * host itself - see docs/portal-detection.md.
+ * host itself.
  */
 data class ObservedHop(
     val index: Int,
@@ -40,12 +40,10 @@ data class ObservedHop(
 interface HopSource {
 
     enum class Kind {
-        /** The app requests a plain-HTTP probe URL and follows the redirects itself (no root). */
+        /** The app requests a plain-HTTP probe URL and follows the redirects itself. */
         REDIRECT_PROBE,
         /** Fallback: the app connects to the domain registered for the SSID (no portal observed). */
-        REGISTERED_DOMAIN_PROBE,
-        /** Future (root): hosts seen in the device's real traffic, keys probed separately. */
-        TRAFFIC_OBSERVATION
+        REGISTERED_DOMAIN_PROBE
     }
 
     val kind: Kind

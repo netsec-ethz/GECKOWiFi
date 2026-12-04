@@ -68,13 +68,13 @@ fun StatusCard(viewModel: VerificationViewModel, onOpenCheck: (String) -> Unit, 
     val state: CardState = when {
         active != null -> CardState.Checking(active)
         current != null -> CardState.Result(current)
-        // The device's own connection, with what GECKO last found for it (D20).
+        // The device's own connection, with what GECKO last found for it.
         device != null -> CardState.Connected(device, viewModel.latestVerdictFor(device))
         else -> CardState.Idle
     }
     val tone = (state as? CardState.Result)?.check?.verdict()?.tone
     val context = LocalContext.current
-    // Where the user switches networks themselves: Android doesn't leave a working one for a suggestion (D27).
+    // Where the user switches networks themselves: Android doesn't leave a working one for a suggestion.
     val openWifi = { context.startActivity(Intent(Settings.Panel.ACTION_WIFI)) }
     val container by animateColorAsState(
         when (tone) {
@@ -383,7 +383,7 @@ private fun ResultContent(
                 Text(leaveLabel, color = toneColors.content)
             }
         } else {
-            // Set up but Android stayed elsewhere: switching is the one thing left to do (D27).
+            // Set up but Android stayed elsewhere: switching is the one thing left to do.
             if (check.failure == CheckFailure.ANDROID_STAYED) {
                 Button(onClick = onOpenWifi, modifier = Modifier.heightIn(min = 48.dp)) { Text("Open Wi-Fi settings") }
                 TextButton(onClick = onDetails, modifier = Modifier.heightIn(min = 48.dp)) {

@@ -8,8 +8,8 @@ import java.time.OffsetDateTime
 /**
  * How a client authenticates to the network (schema v3 `auth_modes`). Parsed
  * leniently from the wire name: a value this client doesn't know is dropped
- * rather than failing the whole certificate, and so never matches anything
- * (see docs/geocert-schema.md). [WEP] is never registered; it exists so an
+ * rather than failing the whole certificate, and so never matches anything.
+ * [WEP] is never registered; it exists so an
  * observed WEP network can be told apart from an open one.
  */
 enum class WiFiAuthMode(val wire: String) {
@@ -160,8 +160,7 @@ data class AuthServer(
     /**
      * The CA certificates themselves (base64 DER), optional. Lets the client
      * check a chain whose root the server doesn't send, and lets Android's own
-     * supplicant pin the CA when the app provisions the network (no root
-     * needed). Only certificates whose key is in [caSPKIHashes] are used.
+     * supplicant pin the CA when the app provisions the network. Only certificates whose key is in [caSPKIHashes] are used.
      */
     @SerialName("ca_certificates") val caCertificates: List<String> = emptyList()
 )
@@ -223,8 +222,8 @@ data class GeoCertArea(
 val SUPPORTED_CRITICAL_FEATURES: Set<String> = emptySet()
 
 /**
- * The client-side model of a WiFi GeoCertificate, in the shape of schema v3
- * (docs/geocert-schema.md). The map server's format is read with
+ * The client-side model of a WiFi GeoCertificate, in the shape of schema v3.
+ * The map server's format is read with
  * [GeoCertificateFormat]; this shape is what the app works with and saves.
  */
 @Serializable

@@ -26,7 +26,7 @@ class RecordingInstaller(
         wait ?: if (connects) ConnectWait.Connected else ConnectWait.TimedOut
 }
 
-/** The credential invariant (eduroam-brief.md, section 2) and its one code path. */
+/** The credential invariant (passwords only go into profiles with authenticated pins) and its one code path. */
 class EnterpriseProfileBuilderTest {
     private val alice = EnterpriseAccount("a1", "alice@homeuni.test", "s3cret")
     private val network = TargetNetwork("eduroam-lab", federation = "eduroam")

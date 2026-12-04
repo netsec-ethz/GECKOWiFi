@@ -18,8 +18,8 @@ import java.net.InetSocketAddress
 import java.net.Socket
 
 /**
- * The eduroam path against the live lab servers (docs/eduroam-demo.md, phase 4
- * "done" criterion): the map server knows `eduroam-lab` at the lab location,
+ * The enterprise path against the live lab servers: the map server knows
+ * `eduroam-lab` at the lab location,
  * and the realm endpoint serves a record that verifies against the pinned key.
  * Skipped unless both are reachable at the device flavor's addresses, or at
  * GECKO_LAB_HOST.
@@ -37,7 +37,7 @@ class EnterpriseLiveTest {
     /**
      * The whole lookup of the home list: proof verified over every certificate
      * of the area, also those of other kinds the server holds, and the lab's
-     * WiFi certificates read from extensions.wifi (D28). Others may be
+     * WiFi certificates read from extensions.wifi. Others may be
      * registered in the area too.
      */
     @Test
@@ -52,7 +52,7 @@ class EnterpriseLiveTest {
     }
 
     /**
-     * D26: an aging saved answer is confirmed by the signed map head alone. Its
+     * An aging saved answer is confirmed by the signed map head alone. Its
      * root hash must be the one the full answer was proven against, and verify
      * against the pinned key.
      */

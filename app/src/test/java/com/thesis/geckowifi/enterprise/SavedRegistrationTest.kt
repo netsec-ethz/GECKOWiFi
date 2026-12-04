@@ -20,7 +20,7 @@ import org.junit.Test
 import java.time.Duration
 
 /**
- * The saved-registration path (docs/eduroam-decisions.md, D21): when a saved
+ * The saved-registration path: when a saved
  * answer may replace onboarding, and that the matching on it gives the same
  * decisions as an onboarding session would.
  */
@@ -57,7 +57,7 @@ class SavedRegistrationTest {
         assertNull(usable(saved(cert()), ssid = "other-net"))
     }
 
-    /** D26: the certificate's own area still covers the new spot, but the saved answer wasn't fetched for it. */
+    /** The certificate's own area still covers the new spot, but the saved answer wasn't fetched for it. */
     @Test
     fun notUsable_movedOutOfTheSavedArea_evenThoughTheCertificateCoversTheNewSpot() {
         val fourHundredMetresNorth = 47.3800 to 8.5482

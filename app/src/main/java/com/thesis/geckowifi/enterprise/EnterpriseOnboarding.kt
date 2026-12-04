@@ -49,7 +49,7 @@ data class OnboardingReport(
     val checks: List<PinCheck>,
     /** Milliseconds since the start at which each step began. */
     val timings: List<Pair<EnterpriseStep, Long>> = emptyList(),
-    /** Onboarding session, or a saved registration (D21). */
+    /** Onboarding session, or a saved registration. */
     val source: DataSource = DataSource.Onboarding,
     /** Signed realm records fetched over the session, (federation, realm) to bytes, for saving. */
     val fetchedRecords: Map<Pair<String, String>, ByteArray> = emptyMap()
@@ -71,8 +71,7 @@ data class ConnectOutcome(
 )
 
 /**
- * Design A for any enterprise network (eduroam-brief.md, section 2;
- * docs/eduroam-decisions.md, D19), in two phases:
+ * Onboarding to any enterprise network, in two phases:
  *
  * 1. [check]: onboarding session with the public GECKO identity → site query
  *    → login-server details for every saved account that fits (local: from
@@ -81,8 +80,8 @@ data class ConnectOutcome(
  * 2. [connect]: for the account [decide] picked (or the user chose), the pinned
  *    profile via [EnterpriseProfileBuilder], then wait for Android to join.
  *
- * The platform steps are behind [transport] and [installer], so a root
- * implementation can replace them (D1).
+ * The platform steps are behind [transport] and [installer], so an
+ * implementation inside the OS can replace them.
  */
 class EnterpriseOnboarding(
     private val transport: OnboardingTransport,
@@ -90,20 +89,20 @@ class EnterpriseOnboarding(
     private val engineFor: (Network) -> VerificationEngine,
     private val realmClientFor: (Network) -> RealmRecordClient,
     private val installer: EnterpriseProfileInstaller,
-    /** Reads what was negotiated after connecting (root or not, like [transport] and [installer]). */
+    /** Reads what was negotiated after connecting (platform-specific, like [transport] and [installer]). */
     private val association: AssociationSource,
     private val realmKey: () -> PublicKey = { PinnedRealmKey.publicKey },
     private val clock: () -> Instant = Instant::now,
-    // Lab (2026-11-13, Router A's hostapd log): association to EAP success takes under 1 s;
+    // Measured in the lab (Router A's hostapd log): association to EAP success takes under 1 s;
     // against an impostor Android gives up after 3-4 attempts within ~5 s and then sends
-    // nothing more. The rest is Android: scan, the approval dialog (onboarding, non-root),
+    // nothing more. The rest is Android: scan, the approval dialog (onboarding),
     // DHCP, and for the suggestion its own join schedule. 30 s leaves room for a user
     // tapping the dialog; a refused sign-in on the saved path ends early (ConnectWait.Refused).
     private val onboardingTimeoutMs: Int = 20_000,
     private val connectTimeoutMs: Long = 20_000,
     private val sdkInt: Int = Build.VERSION.SDK_INT
 ) {
-    /** Phase 1 from a saved registration, without onboarding (D21); see [checkSaved]. */
+    /** Phase 1 from a saved registration, without onboarding; see [checkSaved]. */
     fun checkSaved(
         target: EnterpriseTarget,
         certificates: List<com.thesis.geckowifi.data.model.GeoCertificate>,

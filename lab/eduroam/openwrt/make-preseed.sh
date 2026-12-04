@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds the config archive that `sysupgrade -f` restores on the first boot
-# of vanilla OpenWrt (docs/flashing-openwrt.md): this directory's files for
+# of vanilla OpenWrt: this directory's files for
 # the router, its current authorized_keys and openNDS config (pulled now),
 # and a root password generated once into lab-secrets/firmware/root-passwords.env.
 #

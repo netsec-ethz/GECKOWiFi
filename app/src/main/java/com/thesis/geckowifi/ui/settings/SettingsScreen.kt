@@ -215,7 +215,7 @@ private fun LabSection(viewModel: VerificationViewModel, onOpenCheckLog: () -> U
 }
 
 /**
- * The user's enterprise accounts (docs/eduroam-decisions.md, D19): one per home
+ * The user's enterprise accounts: one per home
  * provider, used on every network that accepts it. Normally added from the
  * sign-in sheet when a network needs one; here they can be added and removed.
  */

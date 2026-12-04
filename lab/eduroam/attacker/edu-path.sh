@@ -13,8 +13,7 @@
 #
 # Why two bridges: `GeckoTest` (open SSID) stays on `lan` under openNDS no matter
 # what, so the withholding demo is untouched. Only the eduroam attacker SSID
-# moves. See docs/eduroam-decisions.md (attacker data-plane) and
-# lab/eduroam/attacker/README.md.
+# moves. See lab/eduroam/attacker/README.md.
 #
 #   lab/eduroam/attacker/edu-path.sh on|off|status
 #

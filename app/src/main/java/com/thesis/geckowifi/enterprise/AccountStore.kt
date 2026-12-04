@@ -22,8 +22,8 @@ data class AccountInfo(val id: String, val identity: String, val label: String? 
 }
 
 /**
- * The user's enterprise accounts, one per home provider (realm), any number
- * (docs/eduroam-decisions.md, D19). Passwords only leave the store inside an
+ * The user's enterprise accounts, one per home provider (realm), any number.
+ * Passwords only leave the store inside an
  * [EnterpriseAccount], whose password only [EnterpriseProfileBuilder] can read.
  */
 interface AccountStore {
@@ -33,7 +33,7 @@ interface AccountStore {
     fun save(identity: String, password: String, label: String? = null): AccountInfo
     fun setLabel(id: String, label: String?)
     fun remove(id: String)
-    /** The account the user picked for [networkKey] when several fitted (D19). */
+    /** The account the user picked for [networkKey] when several fitted. */
     fun preferredAccount(networkKey: String): String?
     fun setPreferredAccount(networkKey: String, accountId: String)
 }

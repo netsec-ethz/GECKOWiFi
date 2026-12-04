@@ -26,7 +26,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * [EnterpriseOnboarding] on the demo scenes and the generic cases (D19), with
+ * [EnterpriseOnboarding] on the demo scenes and the generic cases, with
  * the platform steps faked. In every blocking case the installer, the only
  * place a password goes, is never reached.
  */

@@ -1,5 +1,5 @@
 #!/bin/sh
-# First boot of vanilla OpenWrt on Router B (docs/flashing-openwrt.md):
+# First boot of vanilla OpenWrt on Router B:
 # recreates what B did under GL firmware, so the laptop reaches it as before
 # (ssh mango-b, through A) and lab/scenarios/*.ps1 keep working.
 # Restored by `sysupgrade -f`, runs once, deleted by OpenWrt afterwards.

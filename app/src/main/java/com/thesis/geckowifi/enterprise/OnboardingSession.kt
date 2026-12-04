@@ -18,13 +18,13 @@ import kotlin.coroutines.resume
 private const val TAG = "OnboardingSession"
 
 /**
- * Phase 1 of Design A (eduroam-brief.md): a session on the target SSID with
+ * Phase 1 of onboarding: a session on the target SSID with
  * a public, anonymous GECKO identity that the SP's RADIUS server handles
  * locally and puts into a walled garden that only reaches the map server.
  * Nothing secret is sent, so the session itself needn't be trusted: the GECKO
  * answers fetched over it are self-authenticating.
  *
- * DEMO SHORTCUT (docs/eduroam-decisions.md, D8): these are constants. A real
+ * DEMO SHORTCUT: these are constants. A real
  * deployment would need a federation-wide convention and an OS-bundled
  * onboarding CA, since a device can't look anything up before joining.
  */
@@ -53,9 +53,9 @@ sealed interface OnboardingOutcome<out T> {
 
 /**
  * Brings up the onboarding session, runs a block over it, and always tears it
- * down again. Non-root: [SpecifierOnboardingSession]. A root/system
- * implementation would associate through wpa_supplicant directly and skip the
- * approval dialog (docs/eduroam-decisions.md, D1).
+ * down again. On Android: [SpecifierOnboardingSession]. An implementation
+ * inside the OS would associate through the supplicant directly and skip the
+ * approval dialog.
  */
 interface OnboardingTransport {
     /** [block] gets the onboarding [Network]; everything it sends must be bound to it. */

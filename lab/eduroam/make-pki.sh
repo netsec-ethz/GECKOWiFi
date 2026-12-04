@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Test PKI for the eduroam onboarding demo (docs/eduroam-demo.md).
+# Test PKI for the eduroam onboarding demo.
 #
 # All names come from names.env (the one place to change them). Writes secret
 # material to lab-secrets/ (gitignored, back it up separately) and copies only
@@ -9,7 +9,7 @@
 # realm-signing key and the RADIUS/password secrets are PRESERVED if they
 # already exist, so the app's pinned realm key does not change. Only the CAs
 # change, so afterwards re-copy the onboarding CA into the app (done here) and
-# re-sign the realm records (docs/eduroam-reprovision.md).
+# re-sign the realm records.
 #
 # Runs in Git Bash (OpenSSL 1.1.1) or WSL. Usage: lab/eduroam/make-pki.sh
 set -euo pipefail

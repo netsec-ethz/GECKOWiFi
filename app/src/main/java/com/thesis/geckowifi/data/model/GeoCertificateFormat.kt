@@ -7,7 +7,7 @@ import kotlinx.serialization.json.JsonElement
 
 /**
  * GeoCertificates as the map server serves them (geopki: pkg/crypto/certificate.go
- * and pkg/extension/wifi; docs/geocert-schema.md). The core binds a `domain` to
+ * and pkg/extension/wifi). The core binds a `domain` to
  * areas; a WiFi network is in the named extension `extensions.wifi`. Certificates
  * of other kinds (shops, ATMs, ...) are in every answer too, since the proof covers
  * all certificates of an area, but they don't concern GECKO.

@@ -43,7 +43,7 @@ data class XYBitString(
  * [fGrow] sets the cell size: cells start at about fGrow x the circle's area.
  * The Go client uses [REFERENCE_F_GROW] (cells the size of the circle, which
  * together cover about 4x its area); the app uses the finer [F_GROW], which
- * covers about half as much and so halves the answer (lab/density/README.md).
+ * covers about half as much and so halves the answer.
  * Every cell touching the circle is kept either way, so the cover always
  * contains the whole circle; finer cells only drop area outside it, whose
  * certificates the app would discard (coversLocation).

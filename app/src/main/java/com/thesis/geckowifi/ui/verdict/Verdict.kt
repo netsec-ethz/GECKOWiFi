@@ -32,7 +32,7 @@ data class Verdict(
     val icon: ImageVector
 )
 
-/** What GECKO does and doesn't vouch for (design-decisions.md, section 3). Shown with every verified result. */
+/** What GECKO does and doesn't vouch for: the portal's identity, not the connection. Shown with every verified result. */
 const val SCOPE_NOTE = "GECKO confirmed who operates the captive portal page."
     //"GECKO confirms who runs the login page. It doesn't protect what you do after logging in."
 

@@ -14,14 +14,14 @@ import kotlin.math.sqrt
  * not be used to judge the network. Without this, the map server's cell-based
  * query returns certificates whose polygon merely shares a (coarser) query
  * cell with the device, so an attacker who holds a valid certificate for the
- * same SSID registered at *another* place is accepted here (see
- * docs/experiments.md, L2). [radiusMeters] mirrors the query radius, so the
+ * same SSID registered at *another* place would be accepted here.
+ * [radiusMeters] mirrors the query radius, so the
  * area check is exactly as lenient as the location query was and no more: a
  * registration whose own area is farther than that from the device is dropped.
  *
  * A certificate with **no** areas covers nothing and is dropped: a claim
  * without geography can't be bounded. The map server is assumed to reject such
- * certificates anyway (see docs/design-decisions.md).
+ * certificates anyway.
  *
  * Areas use geopki's layout, not GeoJSON's (see [com.thesis.geckowifi.data.model.GeoCertArea]):
  * each exterior ring is a polygon, interior rings are holes. The server ignores

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Builds the three FreeRADIUS instances of the eduroam demo in ~/gecko-radius
-# (docs/eduroam-demo.md), each a copy of the stock /etc/freeradius/3.0 with a
+# Builds the three FreeRADIUS instances of the eduroam demo in ~/gecko-radius,
+# each a copy of the stock /etc/freeradius/3.0 with a
 # small overlay. Never touches /etc/freeradius itself; re-run it any time to
 # rebuild the copies (e.g. after changing this script).
 #
@@ -55,7 +55,7 @@ client lab-routers {
 }
 EOF
 
-    # EAP: PEAP-MSCHAPv2 primary (docs/eduroam-decisions.md, D3), TTLS too.
+    # EAP: PEAP-MSCHAPv2 primary, TTLS too.
     rm -f "$dir/mods-enabled/eap"
     cat > "$dir/mods-enabled/eap" <<'EOF'
 eap {
@@ -154,7 +154,7 @@ mkdir -p "$BASE/logs"
 
 # --- legit ---
 LEGIT_USERS=$(cat <<EOF
-# Onboarding identity (Design A, phase 1): public credentials, walled-garden
+# Onboarding identity: public credentials, walled-garden
 # VLAN 99, at most 60 s. Only accepted when it is the outer identity too
 # (policy gecko_inner_check).
 fetch@gecko.ch	Cleartext-Password := "gecko"

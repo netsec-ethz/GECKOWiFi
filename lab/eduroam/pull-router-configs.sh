@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Router snapshot before/after each change (eduroam-brief.md, 4.2): a full
+# Router snapshot before/after each change: a full
 # `sysupgrade -b` archive into lab-secrets/router-backups/ (gitignored,
 # restorable via LuCI or `sysupgrade -r`), and /etc/config + the driver's
 # .dat + the package list into lab-configs/<router>/ for git, with keys and

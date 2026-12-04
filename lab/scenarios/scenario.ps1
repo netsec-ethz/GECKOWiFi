@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
   Configures router B (and prints the laptop-side portal commands) for one
-  experiment scenario from docs/experiments.md.
+  experiment scenario (S0-S7, N6).
 
 .DESCRIPTION
   Each scenario needs three things in place:

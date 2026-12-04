@@ -54,14 +54,14 @@ sealed interface PinResult {
  *
  * Android's supplicant then enforces [caCertificates] and [serverNames] inside
  * the handshake, so the inner exchange (and the password) only ever reaches a
- * server that proves this identity (docs/eduroam-decisions.md, D2).
+ * server that proves this identity.
  */
 class AuthenticatedEapPins private constructor(
     val realm: String,
     /**
      * The federation these pins are valid in: the record's (always set) for a
      * realm record, the site's (null for a closed network) for site pins. A
-     * realm's servers are only defined within a federation (D19).
+     * realm's servers are only defined within a federation.
      */
     val federation: String?,
     val method: EapMethod,
@@ -84,7 +84,7 @@ class AuthenticatedEapPins private constructor(
          * and only then decodes the record: nothing unsigned is ever parsed
          * into pins. [expectedFederation] is the site's federation (from its
          * verified registration), [expectedRealm] the realm of the user's
-         * identity: a record is only valid within its own federation (D19).
+         * identity: a record is only valid within its own federation.
          */
         fun fromSignedRealmRecord(
             bytes: ByteArray,

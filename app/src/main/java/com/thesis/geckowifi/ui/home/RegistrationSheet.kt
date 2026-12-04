@@ -73,7 +73,7 @@ fun Set<WiFiAuthMode>.securityNames(): String =
  *
  * [onConnectAnyway] is offered only for an open mismatching network, which the
  * app can join for a full check; it is deliberately the quiet action.
- * [savedAt] is set when the list shows the saved answer (map server unreachable, D26).
+ * [savedAt] is set when the list shows the saved answer (map server unreachable).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Windows Defender Firewall rules for the eduroam demo (docs/eduroam-demo.md).
+  Windows Defender Firewall rules for the enterprise demo.
   Run once, as administrator. Re-running replaces the rules.
 
 .DESCRIPTION

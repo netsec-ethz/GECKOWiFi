@@ -4,12 +4,12 @@ import java.security.cert.X509Certificate
 
 /**
  * One of the user's enterprise accounts (eduroam, govroam, an operator's own
- * accounts...): identity and password of one home provider, i.e. one realm
- * (docs/eduroam-decisions.md, D19). The password can't be read from outside
+ * accounts...): identity and password of one home provider, i.e. one realm.
+ * The password can't be read from outside
  * this class: the only code that can is the nested [EnterpriseProfileBuilder],
  * and it only hands it out together with a [ProfilePlan] made from
  * [AuthenticatedEapPins] for the account's own realm. That is the credential
- * invariant (eduroam-brief.md, section 2): credentials are only ever attached
+ * invariant: credentials are only ever attached
  * to an enterprise configuration whose CA and server-name pins came from an
  * authenticated source.
  */
@@ -41,7 +41,7 @@ class EnterpriseAccount(
          * [CredentialsRefused] unless [pins] are for [credentials]' realm and,
          * for a realm record, for [network]'s federation: pins for another realm
          * or another federation say nothing about where this account's password
-         * may go here (D19).
+         * may go here.
          */
         fun plan(pins: AuthenticatedEapPins, credentials: EnterpriseAccount, network: TargetNetwork): ProfilePlan {
             val realm = credentials.realm ?: throw CredentialsRefused("the identity ${credentials.identity} has no realm")
@@ -117,11 +117,10 @@ sealed interface InstallOutcome {
 }
 
 /**
- * Writes a pinned profile into the device's WiFi configuration. Non-root:
- * [SuggestionProfileInstaller] (`WifiNetworkSuggestion`). A root/system
- * implementation would add the network to wpa_supplicant directly (see
- * docs/eduroam-decisions.md, D1); either way it only ever gets a password
- * from [EnterpriseProfileBuilder].
+ * Writes a pinned profile into the device's WiFi configuration. On Android:
+ * [SuggestionProfileInstaller] (`WifiNetworkSuggestion`). An implementation
+ * inside the OS would add the network to the supplicant directly; either way
+ * it only ever gets a password from [EnterpriseProfileBuilder].
  */
 interface EnterpriseProfileInstaller {
     suspend fun install(plan: ProfilePlan, password: String): InstallOutcome
@@ -144,7 +143,7 @@ sealed interface ConnectWait {
     data object Connected : ConnectWait
 
     /**
-     * The platform reported an authentication failure for the profile. Without root this
+     * The platform reported an authentication failure for the profile. To an app this
      * doesn't say why: the server didn't match the pins (an impostor), the password was
      * wrong, or the genuine login server didn't answer.
      */

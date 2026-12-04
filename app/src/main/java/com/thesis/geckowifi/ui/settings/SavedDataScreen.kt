@@ -42,7 +42,7 @@ import com.thesis.geckowifi.ui.timeText
 import com.thesis.geckowifi.ui.viaDescription
 
 /**
- * Everything GECKO saved (docs/eduroam-decisions.md, D21): the last verified
+ * Everything GECKO saved: the last verified
  * map answer with where, when and over which connection it was fetched, the
  * saved login-server records, and the verdicts; and the way to delete them.
  */
@@ -130,13 +130,13 @@ fun SavedDataScreen(viewModel: VerificationViewModel, onBack: () -> Unit) {
 
 /**
  * Where, when and how the saved answer was fetched, and whether it is used
- * where the device is now (D26). [distanceMeters] and [appliesHere] are null
+ * where the device is now. [distanceMeters] and [appliesHere] are null
  * while there is no location fix.
  */
 @Composable
 private fun LookupSummary(lookup: SavedLookup, distanceMeters: Double?, appliesHere: Boolean?) {
     val ageMinutes = (System.currentTimeMillis() - lookup.fetchedAt) / 60_000
-    // Valid counts from when it was last known current: fetched, or confirmed unchanged since (D26).
+    // Valid counts from when it was last known current: fetched, or confirmed unchanged since.
     val leftMinutes = SAVED_REGISTRATION_MAX_AGE.toMinutes() - (System.currentTimeMillis() - lookup.currentAt) / 60_000
     DetailRow("Fetched", "${timeText(lookup.fetchedAt)} (${age(ageMinutes)} ago)", mono = false)
     lookup.confirmedAt?.let { DetailRow("Map unchanged at", timeText(it), mono = false) }

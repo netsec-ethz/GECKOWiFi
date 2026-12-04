@@ -12,7 +12,7 @@ import java.security.KeyPairGenerator
 import java.security.Signature
 import java.security.spec.ECGenParameterSpec
 
-/** The map-head check behind confirming a saved answer (D26). */
+/** The map-head check behind confirming a saved answer. */
 class MapHeadTest {
     private val keys = KeyPairGenerator.getInstance("EC").apply { initialize(ECGenParameterSpec("secp256r1")) }.generateKeyPair()
     private val signedAt = 1_793_000_000_123_456_789L // nanoseconds, as geopki signs

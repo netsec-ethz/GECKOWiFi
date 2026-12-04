@@ -9,7 +9,7 @@ import kotlinx.serialization.json.Json
 
 /**
  * The last verified map answer for the device's area, kept so GECKO can use a
- * network's registration without asking again (docs/eduroam-decisions.md, D21):
+ * network's registration without asking again:
  * the certificates as they passed the map proofs, and where, when and over
  * which connection they were fetched.
  *
@@ -30,11 +30,11 @@ data class SavedLookup(
     val viaSsid: String? = null,
     /** When the map server signed the map head the answer was proven against (epoch millis). */
     val mapHeadMillis: Long? = null,
-    /** Root hash of that map head (base64): what "the map hasn't changed" is checked against (D26). */
+    /** Root hash of that map head (base64): what "the map hasn't changed" is checked against. */
     val mapRootHash: String? = null,
     /**
      * When the server's signed map head was last seen with the same [mapRootHash]
-     * (epoch millis): the map, and so this answer, was still current then (D26).
+     * (epoch millis): the map, and so this answer, was still current then.
      */
     val confirmedAt: Long? = null,
     val certificates: List<GeoCertificate>

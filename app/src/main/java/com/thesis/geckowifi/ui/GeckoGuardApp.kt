@@ -64,7 +64,7 @@ fun GeckoGuardApp(
         return
     }
 
-    // While the app is visible, GECKO keeps the saved answer for this place useful (D26): it checks
+    // While the app is visible, GECKO keeps the saved answer for this place useful: it checks
     // every few minutes and looks the place up only when the answer no longer covers it or the map changed.
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(lifecycle, viewModel) {

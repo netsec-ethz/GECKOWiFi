@@ -6,7 +6,7 @@ import com.thesis.geckowifi.data.model.WiFiAuthMode
  * What one BSS claims about its security in its beacon / probe response: the
  * RSN element (EID 48), the WPA1 vendor element (221, 00:50:F2 type 1) and the
  * OWE transition element (221, 50:6F:9A type 0x1C). These claims are
- * unauthenticated (trust level 1 of docs/design-decisions.md, section 6): the
+ * unauthenticated: the
  * GeoCert is the signed expectation they are compared against, and only the
  * state negotiated after association is authenticated.
  *

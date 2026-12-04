@@ -118,8 +118,7 @@ data class SignedConsistencyHead(
  *
  * Version 1 signed the raw TBS bytes (`NONEwithECDSA` here), and ECDSA on
  * P-256 only uses the first 32 bytes of its input: only the root hash was
- * signed, the timestamp, logs and SCH size were not (see
- * `evidence/findings/geopki-signature-covers-only-root-hash.md`).
+ * signed, the timestamp, logs and SCH size were not.
  */
 internal fun verifyEcdsaAsn1(publicKey: PublicKey, data: ByteArray, signature: ByteArray): Boolean {
     val verifier = Signature.getInstance("SHA256withECDSA")

@@ -1,5 +1,4 @@
-// Realm-record signer and server for the eduroam onboarding demo
-// (docs/eduroam-demo.md).
+// Realm-record signer and server for the eduroam onboarding demo.
 //
 // DEMO SHORTCUT: a signed static endpoint stands in for a future realm
 // keyspace in the GECKO map (with inclusion proofs). The client trusts a
@@ -10,8 +9,8 @@
 //	go run . serve -addr 192.168.137.1:1235 -dir ../../lab-secrets/realm/signed
 //
 // GET /v1/realm/<federation>/<realm> returns a binary SignedRealmRecord
-// (app/src/main/proto/realm_record.proto). Records are scoped to a federation
-// (docs/eduroam-decisions.md, D19); signed files live in <dir>/<federation>/<realm>.bin.
+// (app/src/main/proto/realm_record.proto). Records are scoped to a federation;
+// signed files live in <dir>/<federation>/<realm>.bin.
 package main
 
 import (

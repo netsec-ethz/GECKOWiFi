@@ -9,7 +9,7 @@ import org.junit.Test
 import java.time.Duration
 import java.time.Instant
 
-/** When GECKO looks the place up again (D26): on need, not on a timer. */
+/** When GECKO looks the place up again: on need, not on a timer. */
 class SavedAnswerUpkeepTest {
     private val now = Instant.parse("2026-10-27T12:00:00Z")
     private val here = 47.3765 to 8.5482

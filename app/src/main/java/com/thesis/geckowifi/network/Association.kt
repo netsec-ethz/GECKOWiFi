@@ -5,8 +5,8 @@ import com.thesis.geckowifi.data.model.WiFiAuthMode
 
 /**
  * The device's connection as negotiated after association: which access point
- * it actually joined and in which mode. The only authenticated security signal
- * (trust level 3, docs/design-decisions.md section 6). Either field is null when
+ * it actually joined and in which mode. The only authenticated security signal:
+ * beacons are claims, the GeoCert is the expectation. Either field is null when
  * the platform doesn't say.
  */
 data class Association(val bssid: String?, val mode: WiFiAuthMode?)

@@ -11,7 +11,7 @@ import java.util.Base64
  * `lab/eduroam/make-pki.sh` (lab-secrets/realm/realm-signing.pub.der).
  *
  * Demo shortcut: one key for every realm, standing in for a realm keyspace
- * in the map (docs/eduroam-decisions.md, D6). If the lab PKI is ever
+ * in the map. If the lab PKI is ever
  * regenerated, replace the value below, or every record fails to verify.
  */
 object PinnedRealmKey {

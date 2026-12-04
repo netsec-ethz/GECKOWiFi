@@ -8,10 +8,10 @@ import com.thesis.geckowifi.verification.ObservedAuthServer
  * A network to show in the prototype's "nearby networks" list - either a
  * real WifiManager scan result, or a hardcoded stand-in for a scenario that
  * can't be physically set up for testing (a genuine evil-twin AP, a real
- * eduroam RADIUS server). See docs/app-design.md / docs/prototype-decisions.md.
+ * enterprise RADIUS server).
  *
  * [ssid] is the actual identifier used for the SSID pre-filter
- * (docs/app-design.md) - for a fake benign/evil-twin pair it is deliberately
+ * - for a fake benign/evil-twin pair it is deliberately
  * the SAME value for both (that's the literal definition of an evil twin:
  * identical visible network identity, different backend). [label] is purely
  * for telling the two apart in this demo UI; it plays no role in matching.

@@ -221,7 +221,7 @@ class NetworkObserver(private val context: Context) {
      * Calls [onOnline] (any thread) whenever the device's default network gains
      * working internet: Android validated it, which on a captive portal happens
      * only after the login. That's when a WiFi-only device can reach the map
-     * server again (D26).
+     * server again.
      */
     fun watchInternet(onOnline: () -> Unit) {
         if (internetCallback != null) return

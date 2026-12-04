@@ -1,5 +1,5 @@
 #!/bin/sh
-# First boot of vanilla OpenWrt on Router A (docs/flashing-openwrt.md):
+# First boot of vanilla OpenWrt on Router A:
 # recreates what A did under GL firmware - uplink via the laptop's internet
 # sharing, genuine captive portal (openNDS) for GeckoTest, DHCP reservation
 # for Router B - so `ssh mango-a`, B behind A and lab/scenarios/*.ps1 keep
@@ -31,7 +31,7 @@ uci set dhcp.mango_b.name='mango-b'
 uci set dhcp.mango_b.mac='94:83:C4:97:C2:47'
 uci set dhcp.mango_b.ip='192.168.8.115'
 
-# DNS overrides for the genuine portal (docs/lab-setup.md, "Captive portal").
+# DNS overrides for the genuine portal.
 uci -q delete dhcp.@dnsmasq[0].address
 uci add_list dhcp.@dnsmasq[0].address='/gecko-a.lab/192.168.8.1'
 uci add_list dhcp.@dnsmasq[0].address='/portal.gecko-a.lab/192.168.137.10'
@@ -49,7 +49,7 @@ uci set firewall.gecko_ssh.proto='tcp'
 uci set firewall.gecko_ssh.dest_port='22'
 uci set firewall.gecko_ssh.target='ACCEPT'
 
-# Wi-Fi as before: open GeckoTest on channel 1, low TX power (eduroam-brief.md 4.1).
+# Wi-Fi as before: open GeckoTest on channel 1, low TX power.
 # The interface section is named wifi2g like under GL, which lab/scenarios use.
 [ -n "$(uci -q get wireless.radio0)" ] || wifi config
 uci -q rename wireless.default_radio0='wifi2g'

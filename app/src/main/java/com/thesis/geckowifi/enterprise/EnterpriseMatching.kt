@@ -6,8 +6,8 @@ import com.thesis.geckowifi.data.model.VerificationResult
 import com.thesis.geckowifi.data.model.VerificationState
 
 /**
- * What a verified site registration says about who may log in
- * (docs/eduroam-decisions.md, D19): the [federation] it takes part in (null =
+ * What a verified site registration says about who may log in:
+ * the [federation] it takes part in (null =
  * closed network, only its own accounts), its own users' realms, and the
  * operator's name for the sign-in wording. Built only from certificates of a
  * verified map answer ([com.thesis.geckowifi.verification.SiteCheck]).
@@ -63,7 +63,7 @@ sealed interface AccountMatch {
 }
 
 /**
- * Which saved accounts can log in at [site] (D19). An account the site's
+ * Which saved accounts can log in at [site]. An account the site's
  * registration lists is local, whether or not the site is in a federation;
  * otherwise it is a visitor if the site names a federation; otherwise (closed
  * network, foreign realm) it doesn't fit. Accounts without a realm never fit.
@@ -97,7 +97,7 @@ sealed interface PinCheck {
 enum class MissingCause {
     /** The record server answered: the home institution has no record in this federation. */
     NO_RECORD,
-    /** Saved-data path (D21): no saved record, and nothing was fetched. */
+    /** Saved-data path: no saved record, and nothing was fetched. */
     NOT_SAVED,
     /** The record server couldn't be reached: a connection problem, worth retrying. */
     UNREACHABLE
@@ -144,7 +144,7 @@ sealed interface Decision {
 }
 
 /**
- * The gate (docs/eduroam-decisions.md, D2, D19): an account's password goes
+ * The gate: an account's password goes
  * out only with pins from an authenticated source for that account's realm and
  * the site's federation, never to a network that contradicts its registration,
  * and never when any record shows signs of tampering.

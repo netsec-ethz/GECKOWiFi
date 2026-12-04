@@ -1,6 +1,6 @@
 #!/bin/sh
-# The access-point side of a GECKO-enabled eduroam SP (Design A,
-# docs/eduroam-demo.md): what an operator adds on an OpenWrt AP with full
+# The access-point side of a GECKO-enabled enterprise network: what an
+# operator adds on an OpenWrt AP with full
 # wpad. Runs on the router; the RADIUS secret is passed in the environment:
 #
 #   ssh mango-b "RADIUS_SECRET='<RADIUS_SECRET_A>' sh -s" < lab/eduroam/openwrt/sp-legit.sh

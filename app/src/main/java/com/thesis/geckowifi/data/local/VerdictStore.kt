@@ -9,7 +9,7 @@ import kotlinx.serialization.json.Json
 /**
  * The latest verdict per network (SSID), kept across restarts so the status
  * card can say what GECKO found for the network the device is on, even when
- * the app was closed in between (docs/eduroam-decisions.md, D20). Only the
+ * the app was closed in between. Only the
  * summary is kept: no portal hops, no certificates.
  */
 @Serializable

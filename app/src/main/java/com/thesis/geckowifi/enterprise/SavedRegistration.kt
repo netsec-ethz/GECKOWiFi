@@ -13,8 +13,8 @@ import java.time.Duration
 import java.time.Instant
 
 /**
- * Where the registration and pins of an enterprise check came from
- * (docs/eduroam-decisions.md, D21): GECKO's onboarding session at the network,
+ * Where the registration and pins of an enterprise check came from:
+ * GECKO's onboarding session at the network,
  * or a verified answer the app saved earlier over another connection.
  */
 sealed interface DataSource {
@@ -25,7 +25,7 @@ sealed interface DataSource {
 }
 
 /**
- * How old a saved registration may be and still replace onboarding (D21).
+ * How old a saved registration may be and still replace onboarding.
  * Against an active attacker a saved answer is hardly weaker than a fresh one
  * (map-head freshness is unsolved either way); the limit is for honest changes,
  * such as an operator rotating its certificate or a revoked registration.
@@ -35,7 +35,7 @@ val SAVED_REGISTRATION_MAX_AGE: Duration = Duration.ofHours(2)
 /**
  * The saved registrations that let GECKO skip onboarding for [ssid] here and
  * now, or null: the saved answer must [apply][appliesAt] here (not older than
- * [maxAge], fetched for an area containing the device's position, D26), and
+ * [maxAge], fetched for an area containing the device's position), and
  * among its certificates for [ssid] that are valid now and whose area reaches
  * the device's position, at least one registers an enterprise network.
  * Returns every applicable certificate for [ssid] (also non-enterprise ones),
@@ -59,7 +59,7 @@ fun usableSavedRegistration(
 }
 
 /**
- * Phase 1 without onboarding (D21): the same matching as [EnterpriseOnboarding.check],
+ * Phase 1 without onboarding: the same matching as [EnterpriseOnboarding.check],
  * on a saved registration and saved realm records. [certificates] come from
  * [usableSavedRegistration]; [savedRecord] returns the signed bytes of a saved
  * realm record (re-verified here, with its federation and expiry checked against

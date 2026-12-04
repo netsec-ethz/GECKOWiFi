@@ -29,7 +29,7 @@ class VerificationEngine(
 ) {
     /**
      * A saved answer for (lat, lng, radius, ssid) to judge with when the map
-     * server is unreachable (D25), or null if none applies. Typical on a
+     * server is unreachable, or null if none applies. Typical on a
      * captive portal before login: the network blocks the server. Only the
      * judging queries use it, never [registeredHere] (which feeds the save).
      */
@@ -103,13 +103,12 @@ class VerificationEngine(
      * for the normal (real TLS probe) path; this overload exists so a
      * caller that already has (or, for the prototype's fake network
      * entries, is standing in for) a presented identity can skip the real
-     * network probe entirely - see docs/prototype-decisions.md.
+     * network probe entirely.
      *
-     * [ssid], when given, applies the SSID pre-filter described in
-     * docs/app-design.md: candidates are narrowed to only those whose
-     * `wifi.ssid` matches [ssid] *before* [PortalSession] ever sees them.
-     * If nothing matches, this returns UNVERIFIED without calling
-     * PortalSession at all - per the advisor's rule, an unregistered SSID
+     * [ssid], when given, applies the SSID pre-filter: candidates are
+     * narrowed to those whose `wifi.ssid` matches [ssid] *before*
+     * [PortalSession] ever sees them. If nothing matches, this returns
+     * UNVERIFIED without calling PortalSession at all: an unregistered SSID
      * must never surface a warning, regardless of what else GECKO returned
      * for this location. [PortalSession]'s own comparison logic is
      * unchanged either way - this is a pure pre-filter layered in front of
@@ -356,7 +355,7 @@ class VerificationEngine(
      * verify anything any more) or if their registered area does not reach the
      * device ([GeoCertificate.coversLocation]). The area check closes the gap
      * where the map server's cell-based query returns a certificate registered
-     * for the same SSID at *another* place (see docs/experiments.md, L2):
+     * for the same SSID at *another* place:
      * the query cell is coarser than both the area and the search circle, so
      * presence in the response is not by itself proof the registration applies
      * where the device is.
@@ -455,7 +454,7 @@ class VerificationEngine(
     }
 
     /**
-     * SSID exclusivity (see docs/design-decisions.md). A query is SSID-scoped
+     * SSID exclusivity. A query is SSID-scoped
      * when [ssid] was given, which means the candidates were pre-filtered to
      * that SSID - so reaching the judge at all proves the SSID *is* registered
      * at this location. A network on a registered SSID that matches nothing
