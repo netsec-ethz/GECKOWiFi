@@ -43,3 +43,6 @@ lab/eduroam/__pycache__
 # Evidence for the thesis: raw data, measurements, sources (evidence/README.md)
 evidence/
 lab/scenarios/wipkingen-airport-demo.md
+
+# Claude stuff
+.claude
