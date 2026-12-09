@@ -1,0 +1,37 @@
+# density_sim.py, place rockefeller (14,500/km2) added 2026-12-09; same model and constants as density_sim-results-2026-10-27.txt
+## --runs 5  
+place             r  area km2 xcircle  certs  wifi  nodes  alt% |   today       A   A rep      A+  A+ rep  MB
+rockefeller      25    0.0036     1.8    502    64   3141    92 |    1.12    0.20    0.14    0.10    0.05
+rockefeller      50    0.0132     1.7   1290   154  11436    93 |    3.02    0.66    0.51    0.32    0.18
+rockefeller     100    0.0530     1.7   3982   494  43077    93 |    9.53    2.37    1.94    1.12    0.69
+(medians over 5 lookups at different grid positions)
+## --runs 5  --k 2
+place             r  area km2 xcircle  certs  wifi  nodes  alt% |   today       A   A rep      A+  A+ rep  MB
+rockefeller      25    0.0036     1.8    254    64   3141    92 |    0.57    0.16    0.10    0.10    0.05
+rockefeller      50    0.0132     1.7    648   154  11436    93 |    1.52    0.52    0.37    0.32    0.18
+rockefeller     100    0.0530     1.7   1994   494  43077    93 |    4.89    1.82    1.38    1.12    0.69
+(medians over 5 lookups at different grid positions)
+## --runs 5  --k 8
+place             r  area km2 xcircle  certs  wifi  nodes  alt% |   today       A   A rep      A+  A+ rep  MB
+rockefeller      25    0.0036     1.8    998    64   3141    92 |    2.23    0.28    0.23    0.10    0.05
+rockefeller      50    0.0132     1.7   2574   154  11436    93 |    5.97    0.95    0.80    0.32    0.18
+rockefeller     100    0.0530     1.7   7958   494  43077    93 |   18.82    3.47    3.04    1.12    0.69
+(medians over 5 lookups at different grid positions)
+## --runs 5 --gzip 
+place             r  area km2 xcircle  certs  wifi  nodes  alt% |   today       A   A rep      A+  A+ rep  MB, gzip
+rockefeller      25    0.0036     1.8    502    64   3141    92 |    0.55    0.06    0.03    0.04    0.01
+rockefeller      50    0.0132     1.7   1290   154  11436    93 |    1.43    0.20    0.12    0.11    0.04
+rockefeller     100    0.0530     1.7   3982   494  43077    93 |    4.45    0.68    0.47    0.38    0.16
+(medians over 5 lookups at different grid positions)
+## --runs 5 --gzip --k 2
+place             r  area km2 xcircle  certs  wifi  nodes  alt% |   today       A   A rep      A+  A+ rep  MB, gzip
+rockefeller      25    0.0036     1.8    254    64   3141    92 |    0.27    0.05    0.02    0.04    0.01
+rockefeller      50    0.0132     1.7    648   154  11436    93 |    0.69    0.16    0.09    0.11    0.04
+rockefeller     100    0.0530     1.7   1994   494  43077    93 |    2.17    0.55    0.33    0.38    0.16
+(medians over 5 lookups at different grid positions)
+## --runs 5 --gzip --k 8
+place             r  area km2 xcircle  certs  wifi  nodes  alt% |   today       A   A rep      A+  A+ rep  MB, gzip
+rockefeller      25    0.0036     1.8    998    64   3141    92 |    1.10    0.08    0.05    0.04    0.01
+rockefeller      50    0.0132     1.7   2574   154  11436    93 |    2.89    0.27    0.19    0.11    0.04
+rockefeller     100    0.0530     1.7   7958   494  43077    93 |    9.02    0.95    0.73    0.38    0.16
+(medians over 5 lookups at different grid positions)

@@ -40,6 +40,9 @@ lab/dashboard/logs/
 lab/dashboard/__pycache__
 lab/dashboard/probes/__pycache__
 lab/eduroam/__pycache__
+# Density experiment: generated certificates (lab/density/make_certs.py)
+lab/density/out/
+lab/density/__pycache__/
 # Evidence for the thesis: raw data, measurements, sources (evidence/README.md)
 evidence/
 lab/scenarios/wipkingen-airport-demo.md

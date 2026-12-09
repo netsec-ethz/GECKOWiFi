@@ -182,6 +182,13 @@ for the keep-online scene) is documented in
 [eduroam/attacker/README.md](eduroam/attacker/README.md); the dashboard shows
 and drives it under Router B.
 
+## Test data
+
+- [golden/](golden/regen.sh): regenerates the app's golden vectors from a
+  throwaway geopki server (`stack.sh`, port 1236), never the demo map.
+- [density/](density/README.md): how much a WiFi lookup downloads in dense
+  places, simulated and measured.
+
 ## Routers
 
 Both routers run vanilla OpenWrt 25.12.6 (image built with `wpad-mbedtls` for

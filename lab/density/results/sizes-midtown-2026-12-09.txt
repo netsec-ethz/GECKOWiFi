@@ -1,0 +1,26 @@
+midtown, 8643 certificates, server http://localhost:1236
+
+r = 100 m: 8 lookup cells, answer in 0.27 s
+                                       measured    predicted
+  nodes                                  27,291       27,913
+    of which altitude nodes              24,870       25,449
+  pruned child hashes                        25           25
+  certificate hashes in nodes            12,536       12,692
+  distinct certificates                   1,783        1,783
+    of which WiFi                           240          240
+  tree part, bytes                    1,036,727    1,047,413
+  signed heads + proof, bytes               280 
+  certificate bodies, bytes           3,475,544 
+  whole answer, raw                   4,517,900
+  whole answer, transferred           1,994,225  (44% of raw)
+  without bodies (hashes only)        1,037,007  transferred 232,532
+
+  option A (Types = wifi), answer in 0.14 s
+                                       measured    predicted
+  certificate bodies sent                   240          240
+  tree part, bytes                    1,036,727    1,047,413
+  WiFi bodies, bytes                    210,994      210,000
+  whole answer, raw                   1,248,721    1,257,413
+  whole answer, transferred             272,207      356,379
+  A vs. all types, transferred              14%
+

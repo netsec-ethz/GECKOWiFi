@@ -1,0 +1,74 @@
+zurich-centre, 3243 certificates, server http://localhost:1236
+
+r = 25 m: 7 lookup cells, answer in 0.03 s
+                                       measured    predicted
+  nodes                                   1,308        1,392
+    of which altitude nodes               1,134        1,211
+  pruned child hashes                        26           26
+  certificate hashes in nodes               381          408
+  distinct certificates                      87           87
+    of which WiFi                            11           11
+  tree part, bytes                       42,467       44,935
+  signed heads + proof, bytes               279 
+  certificate bodies, bytes             171,935 
+  whole answer, raw                     214,942
+  whole answer, transferred             100,712  (47% of raw)
+  without bodies (hashes only)           42,746  transferred 10,193
+
+  option A (Types = wifi), answer in 0.01 s
+                                       measured    predicted
+  certificate bodies sent                    11           11
+  tree part, bytes                       42,467       44,935
+  WiFi bodies, bytes                     11,484        9,625
+  whole answer, raw                      54,263       54,560
+  whole answer, transferred              15,928       15,597
+  A vs. all types, transferred              16%
+
+r = 50 m: 11 lookup cells, answer in 0.04 s
+                                       measured    predicted
+  nodes                                   3,991        4,017
+    of which altitude nodes               3,505        3,535
+  pruned child hashes                        31           31
+  certificate hashes in nodes             1,116        1,128
+  distinct certificates                     204          204
+    of which WiFi                            34           34
+  tree part, bytes                      126,311      126,444
+  signed heads + proof, bytes               279 
+  certificate bodies, bytes             384,683 
+  whole answer, raw                     511,885
+  whole answer, transferred             221,285  (43% of raw)
+  without bodies (hashes only)          126,590  transferred 26,929
+
+  option A (Types = wifi), answer in 0.02 s
+                                       measured    predicted
+  certificate bodies sent                    34           34
+  tree part, bytes                      126,311      126,444
+  WiFi bodies, bytes                     25,608       29,750
+  whole answer, raw                     152,300      156,194
+  whole answer, transferred              34,576       45,222
+  A vs. all types, transferred              16%
+
+r = 100 m: 7 lookup cells, answer in 0.16 s
+                                       measured    predicted
+  nodes                                  16,045       16,360
+    of which altitude nodes              14,311       14,586
+  pruned child hashes                        24           24
+  certificate hashes in nodes             4,740        4,821
+  distinct certificates                     678          678
+    of which WiFi                           115          115
+  tree part, bytes                      515,976      521,746
+  signed heads + proof, bytes               279 
+  certificate bodies, bytes           1,291,198 
+  whole answer, raw                   1,809,487
+  whole answer, transferred             757,072  (42% of raw)
+  without bodies (hashes only)          516,255  transferred 102,132
+
+  option A (Types = wifi), answer in 0.11 s
+                                       measured    predicted
+  certificate bodies sent                   115          115
+  tree part, bytes                      515,976      521,746
+  WiFi bodies, bytes                    102,613      100,625
+  whole answer, raw                     619,213      622,371
+  whole answer, transferred             121,874      175,532
+  A vs. all types, transferred              16%
+
