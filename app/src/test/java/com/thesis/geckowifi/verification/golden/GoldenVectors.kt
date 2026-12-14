@@ -50,11 +50,24 @@ data class ProofVector(
     val withCertificates: Boolean = false, // queried with ?c
 )
 
+/** An answer to `GET /v1/named/<type>/<name>` (map version 3), verified for (type, queriedName). */
+@Serializable
+data class NamedVector(
+    val name: String,
+    val type: String,
+    val queriedName: String,
+    val responseB64: String,
+    val accept: Boolean,
+    val recordHashes: List<String> = emptyList(), // standard base64, sorted
+    val err: String? = null,
+)
+
 @Serializable
 data class Golden(
     val publicKeyB64: String,
     val queries: List<QueryVector>,
     val proofs: List<ProofVector>,
+    val named: List<NamedVector> = emptyList(),
 )
 
 object GoldenVectors {

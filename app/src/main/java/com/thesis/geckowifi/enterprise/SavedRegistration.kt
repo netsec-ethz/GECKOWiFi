@@ -8,6 +8,8 @@ import com.thesis.geckowifi.verification.AdvertisedMatch
 import com.thesis.geckowifi.verification.appliesAt
 import com.thesis.geckowifi.verification.coversLocation
 import com.thesis.geckowifi.verification.matchAdvertised
+import com.thesis.geckowifi.data.remote.PinnedServerKey
+import com.thesis.geckowifi.geopki.crypto.GeoPkiVerificationException
 import java.security.PublicKey
 import java.time.Duration
 import java.time.Instant
@@ -31,6 +33,17 @@ sealed interface DataSource {
  * such as an operator rotating its certificate or a revoked registration.
  */
 val SAVED_REGISTRATION_MAX_AGE: Duration = Duration.ofHours(2)
+
+/**
+ * How old a saved realm answer may be and still replace a fetch. A realm's
+ * record changes rarely (a new CA, a new server name) and expires on its own,
+ * so it is kept far longer than a site's registration; it is refreshed after
+ * [REALM_ANSWER_REFRESH_AFTER] whenever the map server is reachable.
+ */
+val REALM_ANSWER_MAX_AGE: Duration = Duration.ofDays(30)
+
+/** When a saved realm answer is fetched again while the map server is reachable. */
+val REALM_ANSWER_REFRESH_AFTER: Duration = Duration.ofDays(1)
 
 /**
  * The saved registrations that let GECKO skip onboarding for [ssid] here and
@@ -60,19 +73,21 @@ fun usableSavedRegistration(
 
 /**
  * Phase 1 without onboarding: the same matching as [EnterpriseOnboarding.check],
- * on a saved registration and saved realm records. [certificates] come from
- * [usableSavedRegistration]; [savedRecord] returns the signed bytes of a saved
- * realm record (re-verified here, with its federation and expiry checked against
- * [now]). A visitor without a saved record ends up [PinCheck.Missing], which the
- * caller can answer with onboarding.
+ * on a saved registration and saved realm answers. [certificates] come from
+ * [usableSavedRegistration]; [savedAnswer] returns the bytes of a saved map
+ * answer for a realm (verified again here against [serverKey], its record's
+ * federation and expiry checked against [now]). A visitor whose saved answer
+ * is missing, or has no usable record for the site's federation (the realm
+ * may have one by now), ends up [PinCheck.Missing] with
+ * [MissingCause.NOT_SAVED], which the caller can answer with onboarding.
  */
 fun checkSaved(
     target: EnterpriseTarget,
     certificates: List<GeoCertificate>,
     accounts: List<AccountInfo>,
-    savedRecord: (federation: String, realm: String) -> ByteArray?,
+    savedAnswer: (realm: String) -> ByteArray?,
     source: DataSource.Saved,
-    realmKey: PublicKey = PinnedRealmKey.publicKey,
+    serverKey: PublicKey = PinnedServerKey.publicKey,
     now: Instant = Instant.now()
 ): OnboardingReport {
     val match = matchAdvertised(target.ssid, target.advertised, certificates)
@@ -92,11 +107,21 @@ fun checkSaved(
                 is PinResult.Ok -> PinCheck.Pinned(m, r.pins)
                 is PinResult.Rejected -> PinCheck.Rejected(m, r.reason, hostile = false)
             }
-            is AccountMatch.Visitor -> when (val bytes = savedRecord(m.federation, realm)) {
-                null -> PinCheck.Missing(m, "no saved record for $realm in ${m.federation}", MissingCause.NOT_SAVED)
-                else -> when (val r = AuthenticatedEapPins.fromSignedRealmRecord(bytes, m.federation, realm, realmKey, now)) {
-                    is PinResult.Ok -> PinCheck.Pinned(m, r.pins)
-                    is PinResult.Rejected -> PinCheck.Rejected(m, r.reason, hostile = true)
+            is AccountMatch.Visitor -> {
+                val bytes = savedAnswer(realm)
+                val answer = bytes?.let {
+                    try {
+                        RealmAnswer.verify(it, realm, serverKey)
+                    } catch (e: GeoPkiVerificationException) {
+                        // App-private storage, so tampering or a key change; never use it.
+                        return@map PinCheck.Rejected(m, "the saved answer for $realm doesn't verify: ${e.message}", hostile = true)
+                    }
+                }
+                when (val check = answer?.let { visitorCheck(m, it, now) }) {
+                    null -> PinCheck.Missing(m, "no saved record for $realm", MissingCause.NOT_SAVED)
+                    is PinCheck.Pinned -> check
+                    is PinCheck.Rejected -> PinCheck.Missing(m, "saved record for $realm not usable: ${check.reason}", MissingCause.NOT_SAVED)
+                    is PinCheck.Missing -> check.copy(reason = "saved answer: ${check.reason}", cause = MissingCause.NOT_SAVED)
                 }
             }
         }

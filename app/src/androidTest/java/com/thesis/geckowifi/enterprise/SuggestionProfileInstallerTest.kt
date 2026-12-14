@@ -3,21 +3,22 @@ package com.thesis.geckowifi.enterprise
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.thesis.geckowifi.R
-import gecko.realm.RealmRecord
-import gecko.realm.SignedRealmRecord
 import kotlinx.coroutines.runBlocking
 import android.os.Build
-import okio.ByteString.Companion.toByteString
+import com.thesis.geckowifi.data.model.AAADomain
+import com.thesis.geckowifi.data.model.AuthServer
+import com.thesis.geckowifi.data.model.EAPMethodSpec
+import com.thesis.geckowifi.data.model.EnterpriseIdentity
+import com.thesis.geckowifi.data.model.GeoCertificate
+import com.thesis.geckowifi.data.model.WiFiIdentity
+import com.thesis.geckowifi.verification.ObservedAuthServer
+import java.util.Base64
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.security.KeyPairGenerator
-import java.security.Signature
 import java.security.cert.CertificateFactory
 import java.security.cert.X509Certificate
-import java.security.spec.ECGenParameterSpec
-import java.time.Instant
 
 /**
  * On a real device: does Android (here One UI) accept the pinned profile the
@@ -36,16 +37,22 @@ class SuggestionProfileInstallerTest {
         val ca = context.resources.openRawResource(R.raw.gecko_onboarding_ca).use {
             CertificateFactory.getInstance("X.509").generateCertificate(it) as X509Certificate
         }
-        val key = KeyPairGenerator.getInstance("EC").apply { initialize(ECGenParameterSpec("secp256r1")) }.generateKeyPair()
-        val now = Instant.now()
-        val record = RealmRecord.ADAPTER.encode(RealmRecord(
-            federation = "eduroam", realm = "homeuni.test", eap_method = "PEAP", phase2 = "MSCHAPV2", outer_identity = "anonymous@homeuni.test",
-            ca_der = listOf(ca.encoded.toByteString()), server_names = listOf("radius.homeuni.test"),
-            issued_at = now.epochSecond - 60, expires_at = now.epochSecond + 3600
-        ))
-        val signature = Signature.getInstance("SHA256withECDSA").run { initSign(key.private); update(record); sign() }
-        val signed = SignedRealmRecord.ADAPTER.encode(SignedRealmRecord(record.toByteString(), signature.toByteString()))
-        return (AuthenticatedEapPins.fromSignedRealmRecord(signed, "eduroam", "homeuni.test", key.public, now) as PinResult.Ok).pins
+        // The installer doesn't care where the pins came from; a site registration is the simplest source.
+        val cert = GeoCertificate(
+            schemaVersion = 3, certificateId = "instrumented-test",
+            wifi = WiFiIdentity(ssid = ssid, authModeNames = listOf("wpa2-enterprise"),
+                enterprise = EnterpriseIdentity("eduroam", listOf(AAADomain(
+                    realms = listOf("homeuni.test"),
+                    eapMethods = listOf(EAPMethodSpec("peap", listOf("mschapv2"))),
+                    servers = listOf(AuthServer(
+                        names = listOf("radius.homeuni.test"),
+                        caSPKIHashes = listOf(ObservedAuthServer.spkiSha256(ca)),
+                        caCertificates = listOf(Base64.getEncoder().encodeToString(ca.encoded))
+                    ))
+                )))),
+            notValidAfter = "2099-01-01T00:00:00Z"
+        )
+        return (AuthenticatedEapPins.fromSiteCertificate(cert, "homeuni.test") as PinResult.Ok).pins
     }
 
     @Test

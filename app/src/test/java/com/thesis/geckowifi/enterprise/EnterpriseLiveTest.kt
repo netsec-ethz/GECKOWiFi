@@ -20,9 +20,10 @@ import java.net.Socket
 /**
  * The enterprise path against the live lab servers: the map server knows
  * `eduroam-lab` at the lab location,
- * and the realm endpoint serves a record that verifies against the pinned key.
- * Skipped unless both are reachable at the device flavor's addresses, or at
- * GECKO_LAB_HOST.
+ * and its named tree holds the visitors' realm records (map version 3), which
+ * verify against the pinned server key. Skipped unless the map server is
+ * reachable at the device flavor's address, or at GECKO_LAB_HOST; the realm
+ * test also unless the map server serves named records.
  */
 class EnterpriseLiveTest {
     private val eth = Pair(47.3763, 8.5480) // ETH main building, inside the lab area
@@ -85,19 +86,20 @@ class EnterpriseLiveTest {
     }
 
     @Test
-    fun realmEndpoint_servesAVerifiableRecord() = runTest {
-        assumeTrue("realm server not reachable", reachable(1235))
-        val client = RealmRecordClient(baseUrl = "http://$host:1235", network = null)
-        val fetched = client.fetch("eduroam-lab", "uni-wipkingen.ch")
-        val bytes = (fetched as? RealmFetch.Fetched)?.bytes ?: throw AssertionError("fetch: $fetched")
-        val pins = (AuthenticatedEapPins.fromSignedRealmRecord(bytes, "eduroam-lab", "uni-wipkingen.ch") as? PinResult.Ok)?.pins
+    fun mapServesVerifiableRealmRecords() = runTest {
+        assumeTrue("map server not reachable", reachable(1234))
+        val client = RealmRecordClient(baseUrl = "http://$host:1234", network = null)
+        val fetched = client.fetch("uni-wipkingen.ch")
+        assumeTrue("map server doesn't serve realm records: $fetched", fetched !is RealmFetch.Unreachable)
+        val answer = (fetched as? RealmFetch.Fetched)?.answer ?: throw AssertionError("fetch: $fetched")
+        val pins = (AuthenticatedEapPins.fromRealmAnswer(answer, "eduroam-lab", "uni-wipkingen.ch") as? PinResult.Ok)?.pins
             ?: throw AssertionError("record rejected")
         assertEquals(listOf("radius-service.uni-wipkingen.ch"), pins.serverNames)
-        assertEquals(RealmFetch.NotFound, client.fetch("eduroam-lab", "other.test"))
-        // Same realm, other federation: a different binding, and not valid at an eduroam-lab site.
-        val gov = (client.fetch("govroam", "uni-wipkingen.ch") as RealmFetch.Fetched).bytes
+        // Same realm, other federation: its own record in the same answer.
         assertEquals(listOf("radius-gov.uni-wipkingen.ch"),
-            (AuthenticatedEapPins.fromSignedRealmRecord(gov, "govroam", "uni-wipkingen.ch") as PinResult.Ok).pins.serverNames)
-        assertTrue(AuthenticatedEapPins.fromSignedRealmRecord(gov, "eduroam-lab", "uni-wipkingen.ch") is PinResult.Rejected)
+            (AuthenticatedEapPins.fromRealmAnswer(answer, "govroam", "uni-wipkingen.ch") as PinResult.Ok).pins.serverNames)
+        // A realm without records: proven absent.
+        val absent = client.fetch("other.test") as RealmFetch.Fetched
+        assertTrue(absent.answer.records.isEmpty())
     }
 }

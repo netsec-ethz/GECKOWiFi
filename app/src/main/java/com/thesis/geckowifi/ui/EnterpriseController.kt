@@ -41,12 +41,12 @@ data class EnterpriseRun(
 
 /**
  * A saved registration that lets the flow skip onboarding: the applicable
- * certificates, where they came from, and the saved realm records.
+ * certificates, where they came from, and the saved realm answers.
  */
 data class SavedInput(
     val certificates: List<com.thesis.geckowifi.data.model.GeoCertificate>,
     val source: com.thesis.geckowifi.enterprise.DataSource.Saved,
-    val record: (federation: String, realm: String) -> ByteArray?
+    val realmAnswer: (realm: String) -> ByteArray?
 )
 
 /** The sign-in sheet is open for [target]; its wording comes from [prompt]. */
@@ -70,8 +70,10 @@ class EnterpriseController(
     private val onResult: (EnterpriseRun) -> Unit,
     /** A usable saved registration for the target here and now, or null. */
     private val savedFor: (EnterpriseTarget, LocationFix, QueryArea) -> SavedInput? = { _, _, _ -> null },
-    /** Realm records fetched over an onboarding session, to be saved for next time. */
-    private val onRecordsFetched: (Map<Pair<String, String>, ByteArray>) -> Unit = {}
+    /** Realm answers fetched over an onboarding session, realm to bytes, to be saved for next time. */
+    private val onRecordsFetched: (Map<String, ByteArray>) -> Unit = {},
+    /** An account was added: its realm's records can be fetched now, before any network needs them. */
+    private val onAccountAdded: (AccountInfo) -> Unit = {}
 ) {
     var signIn by mutableStateOf<SignInRequest?>(null)
         private set
@@ -124,7 +126,7 @@ class EnterpriseController(
         val saved = savedFor(target, fix, area)
         if (saved != null) {
             onStep(target, EnterpriseStep.CHECK_NETWORK)
-            val report = onboarding.checkSaved(target, saved.certificates, accounts, saved.record, saved.source)
+            val report = onboarding.checkSaved(target, saved.certificates, accounts, saved.realmAnswer, saved.source)
             val decision = decideOn(report)
             // A visitor's record wasn't saved: onboarding can fetch it.
             val missingRecord = (decision is Decision.NeedAccount || decision is Decision.Block && !decision.hostile) &&
@@ -145,7 +147,7 @@ class EnterpriseController(
     fun submitSignIn(identity: String, password: String) {
         val request = signIn ?: return
         signIn = null
-        accountStore.save(identity, password)
+        onAccountAdded(accountStore.save(identity, password))
         accounts = accountStore.accounts()
         start(request.target, request.fix, request.area)
     }
@@ -191,7 +193,7 @@ class EnterpriseController(
     // --- account management (Settings) ---
 
     fun addAccount(identity: String, password: String) {
-        accountStore.save(identity, password)
+        onAccountAdded(accountStore.save(identity, password))
         accounts = accountStore.accounts()
     }
 

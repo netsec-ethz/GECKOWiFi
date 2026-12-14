@@ -11,7 +11,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Decodes the answer captured from the map-version-2 server (geopki-fixtures, see LiveFixtureTest). */
+/** Decodes the answer captured from the map-version-3 server (geopki-fixtures, see LiveFixtureTest). */
 class MapServerDecoderTest {
 
     private fun fixture(name: String): ByteArray =
@@ -31,7 +31,7 @@ class MapServerDecoderTest {
         assertTrue(request["cells"]!!.jsonArray.isNotEmpty())
 
         val response = tree["response"]!!.jsonObject
-        assertEquals("2", response["signed_map_head"]!!.jsonObject["version"]!!.jsonPrimitive.content)
+        assertEquals("3", response["signed_map_head"]!!.jsonObject["version"]!!.jsonPrimitive.content)
         val entries = response["tree"]!!.jsonObject["nodes_with_entries"]!!.jsonArray
             .flatMap { it.jsonObject["entries"]!!.jsonArray }.map { it.jsonObject }
         assertTrue(entries.isNotEmpty())
@@ -51,7 +51,7 @@ class MapServerDecoderTest {
     fun mapHead_isDecoded() {
         val tree = MapServerDecoder.decode(exchange("map head", null, fixture("smh-standalone.bin")))
         val head = tree["response"]!!.jsonObject
-        assertEquals("2", head["version"]!!.jsonPrimitive.content)
+        assertEquals("3", head["version"]!!.jsonPrimitive.content)
         assertEquals(64, head["root_hash"]!!.jsonPrimitive.content.length)
     }
 

@@ -8,10 +8,12 @@ import com.thesis.geckowifi.data.model.WiFiAuthMode
 import com.thesis.geckowifi.network.Association
 import com.thesis.geckowifi.network.AssociationSource
 import com.thesis.geckowifi.network.RsnProfile
+import com.thesis.geckowifi.enterprise.EnterpriseFixtures.answer
 import com.thesis.geckowifi.enterprise.EnterpriseFixtures.now
-import com.thesis.geckowifi.enterprise.EnterpriseFixtures.realmKey
 import com.thesis.geckowifi.enterprise.EnterpriseFixtures.record
+import com.thesis.geckowifi.enterprise.EnterpriseFixtures.serverKey
 import com.thesis.geckowifi.enterprise.EnterpriseFixtures.sign
+import com.thesis.geckowifi.enterprise.EnterpriseFixtures.verified
 import com.thesis.geckowifi.enterprise.EnterpriseFixtures.siteCert
 import com.thesis.geckowifi.verification.SiteCheck
 import com.thesis.geckowifi.verification.VerificationEngine
@@ -47,18 +49,25 @@ class EnterpriseOnboardingTest {
 
     private val realmClient = mockk<RealmRecordClient>()
 
+    /** What the client returns for a verified answer. */
+    private fun fetched(bytes: ByteArray, realm: String = "homeuni.test") = RealmFetch.Fetched(bytes, verified(bytes, realm))
+
     private fun flow(
         transport: OnboardingTransport,
         site: SiteCheck,
-        records: Map<Pair<String, String>, RealmFetch> = emptyMap(),
+        /** Realm to what fetching it gives; any other realm: the map proves it has no records. */
+        records: Map<String, RealmFetch> = emptyMap(),
         installer: EnterpriseProfileInstaller = RecordingInstaller(),
         joined: Association? = null
     ): EnterpriseOnboarding {
         val engine = mockk<VerificationEngine>()
         coEvery { engine.checkAdvertisedSite(any(), any(), any(), any(), any(), any(), any()) } returns site
-        coEvery { realmClient.fetch(any(), any()) } answers { records[firstArg<String>() to secondArg<String>()] ?: RealmFetch.NotFound }
+        coEvery { realmClient.fetch(any()) } answers {
+            val realm = firstArg<String>()
+            records[realm] ?: fetched(answer(emptyList(), realm), realm)
+        }
         val association = object : AssociationSource { override suspend fun current() = joined }
-        return EnterpriseOnboarding(transport, { engine }, { realmClient }, installer, association, realmKey = { realmKey.public }, clock = { now })
+        return EnterpriseOnboarding(transport, { engine }, { realmClient }, installer, association, serverKey = { serverKey.public }, clock = { now })
     }
 
     private fun eduroamSite(vararg extra: GeoCertificate) = SiteCheck(registered, listOf(siteCert("eduroam", emptyList())) + extra)
@@ -71,12 +80,13 @@ class EnterpriseOnboardingTest {
     @Test
     fun scene1_visitor_recordOfTheSitesFederation_proceedsAndConnects() = runTest {
         val installer = RecordingInstaller()
-        val f = flow(FakeTransport(true), eduroamSite(), mapOf(("eduroam" to "homeuni.test") to RealmFetch.Fetched(sign(record()))), installer)
+        val f = flow(FakeTransport(true), eduroamSite(), mapOf("homeuni.test" to fetched(sign(record()))), installer)
         val (report, decision) = f.run()
 
         val proceed = decision as Decision.Proceed
         assertEquals(alice, proceed.account)
-        coVerify { realmClient.fetch("eduroam", "homeuni.test") }
+        coVerify { realmClient.fetch("homeuni.test") }
+        assertEquals(setOf("homeuni.test"), report.fetchedRecords.keys)
 
         val outcome = f.connect(target, report.site!!, store.load(alice.id)!!, proceed.pins)
         assertEquals(true, outcome.connected)
@@ -87,28 +97,56 @@ class EnterpriseOnboardingTest {
     }
 
     @Test
-    fun recordOfAnotherFederation_isTreatedAsTampering() = runTest {
-        // The server answers the eduroam path with the govroam record of the same realm.
-        val f = flow(FakeTransport(true), eduroamSite(), mapOf(("eduroam" to "homeuni.test") to RealmFetch.Fetched(sign(record(federation = "govroam")))))
-        val (_, decision) = f.run()
-        assertTrue((decision as Decision.Block).hostile)
+    fun realmWithARecordInAnotherFederationOnly_hasNoRecordHere() = runTest {
+        // The map proves the realm's records: only one for govroam, none for this eduroam site.
+        val f = flow(FakeTransport(true), eduroamSite(), mapOf("homeuni.test" to fetched(sign(record(federation = "govroam")))))
+        val (report, decision) = f.run()
+        val missing = report.checks.single() as PinCheck.Missing
+        assertEquals(MissingCause.NO_RECORD, missing.cause)
+        assertTrue(missing.reason, missing.reason.contains("govroam"))
+        assertEquals(UnusableAccount.Why.NO_RECORD, (decision as Decision.NeedAccount).prompt.unusable.single().why)
     }
 
     @Test
-    fun govroamSite_fetchesTheGovroamRecord() = runTest {
-        val site = SiteCheck(registered, listOf(siteCert("govroam", emptyList())))
-        val f = flow(FakeTransport(true), site, mapOf(("govroam" to "homeuni.test") to RealmFetch.Fetched(sign(record(federation = "govroam")))))
+    fun realmWithoutRecords_provenAbsent_asksForAnotherAccount() = runTest {
+        val (report, decision) = flow(FakeTransport(true), eduroamSite()).run()
+        assertEquals(MissingCause.NO_RECORD, (report.checks.single() as PinCheck.Missing).cause)
+        assertTrue(decision is Decision.NeedAccount)
+        assertEquals(setOf("homeuni.test"), report.fetchedRecords.keys) // saved, so it replaces an older answer
+    }
+
+    @Test
+    fun answerFailingItsProof_isTreatedAsTampering() = runTest {
+        val f = flow(FakeTransport(true), eduroamSite(), mapOf("homeuni.test" to RealmFetch.ProofFailure("signature on the SMH is invalid")))
+        val (report, decision) = f.run()
+        assertTrue((decision as Decision.Block).hostile)
+        assertTrue(report.fetchedRecords.isEmpty())
+    }
+
+    @Test
+    fun mapUnreachableForTheRecord_isNotHostile() = runTest {
+        val f = flow(FakeTransport(true), eduroamSite(), mapOf("homeuni.test" to RealmFetch.Unreachable("timeout")))
         val (_, decision) = f.run()
-        assertEquals("govroam", (decision as Decision.Proceed).pins.federation)
-        coVerify(exactly = 0) { realmClient.fetch("eduroam", any()) }
+        assertFalse((decision as Decision.Block).hostile)
+    }
+
+    @Test
+    fun govroamSite_usesTheGovroamRecord() = runTest {
+        val site = SiteCheck(registered, listOf(siteCert("govroam", emptyList())))
+        val both = answer(listOf(record(), record(federation = "govroam", names = listOf("radius-gov.homeuni.test"))))
+        val f = flow(FakeTransport(true), site, mapOf("homeuni.test" to fetched(both)))
+        val (_, decision) = f.run()
+        val pins = (decision as Decision.Proceed).pins
+        assertEquals("govroam", pins.federation)
+        assertEquals(listOf("radius-gov.homeuni.test"), pins.serverNames)
     }
 
     @Test
     fun twoAccountsWithRecords_askWhichOne() = runTest {
         val bob = store.save("bob@otheruni.test", "pw2")
         val f = flow(FakeTransport(true), eduroamSite(), mapOf(
-            ("eduroam" to "homeuni.test") to RealmFetch.Fetched(sign(record())),
-            ("eduroam" to "otheruni.test") to RealmFetch.Fetched(sign(record(realm = "otheruni.test", outer = "anonymous@otheruni.test")))
+            "homeuni.test" to fetched(sign(record())),
+            "otheruni.test" to fetched(answer(listOf(record(realm = "otheruni.test", outer = "anonymous@otheruni.test")), "otheruni.test"), "otheruni.test")
         ))
         val (_, decision) = f.run()
         assertEquals(setOf(alice, bob), (decision as Decision.ChooseAccount).options.map { it.match.account }.toSet())
@@ -122,7 +160,7 @@ class EnterpriseOnboardingTest {
         val proceed = decision as Decision.Proceed
         assertEquals(staff, proceed.account)
         assertTrue(proceed.pins.source is PinSource.SiteCertificate)
-        coVerify(exactly = 0) { realmClient.fetch(any(), any()) }
+        coVerify(exactly = 0) { realmClient.fetch(any()) }
     }
 
     @Test
@@ -146,7 +184,7 @@ class EnterpriseOnboardingTest {
         val (report, decision) = f.run()
         assertNull(report.site)
         assertFalse((decision as Decision.Block).hostile)
-        coVerify(exactly = 0) { realmClient.fetch(any(), any()) }
+        coVerify(exactly = 0) { realmClient.fetch(any()) }
     }
 
     @Test

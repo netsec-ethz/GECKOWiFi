@@ -84,9 +84,9 @@ sealed interface PinCheck {
     data class Pinned(override val match: AccountMatch, val pins: AuthenticatedEapPins) : PinCheck
 
     /**
-     * Pins arrived but must not be used. [hostile]: a record that fails its
-     * signature or names another federation/realm is evidence of tampering; a
-     * registration without CA certificates is only incomplete.
+     * Pins arrived but must not be used. [hostile]: a map answer that fails
+     * its proof is evidence of tampering; a registration without CA
+     * certificates, or an expired record, is only incomplete.
      */
     data class Rejected(override val match: AccountMatch, val reason: String, val hostile: Boolean) : PinCheck
 
@@ -95,11 +95,11 @@ sealed interface PinCheck {
 }
 
 enum class MissingCause {
-    /** The record server answered: the home institution has no record in this federation. */
+    /** The map proves the home institution has no record in this federation. */
     NO_RECORD,
-    /** Saved-data path: no saved record, and nothing was fetched. */
+    /** Saved-data path: no saved record usable here, and nothing was fetched. */
     NOT_SAVED,
-    /** The record server couldn't be reached: a connection problem, worth retrying. */
+    /** The map server couldn't be reached: a connection problem, worth retrying. */
     UNREACHABLE
 }
 
@@ -203,5 +203,5 @@ fun decide(
 
 private fun why(check: PinCheck.Pinned): String = when (val source = check.pins.source) {
     is PinSource.SiteCertificate -> "the network's registration (${source.certificateId}) lists the server for ${check.pins.realm}"
-    is PinSource.RealmRecord -> "signed record of ${source.displayName ?: check.pins.realm} in ${check.pins.federation} verified"
+    is PinSource.RealmRecord -> "the map's record of ${source.displayName ?: check.pins.realm} in ${check.pins.federation} verified"
 }

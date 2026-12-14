@@ -13,6 +13,7 @@ import com.thesis.geckowifi.verification.VerificationEngine
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import com.thesis.geckowifi.data.remote.PinnedServerKey
 import java.security.PublicKey
 import java.time.Instant
 
@@ -20,7 +21,7 @@ import java.time.Instant
 enum class EnterpriseStep {
     /** Onboarding session with the public GECKO identity and the site query over it. */
     CHECK_NETWORK,
-    /** Login-server details for the saved accounts: registration and realm records. */
+    /** Login-server details for the saved accounts: registration and realm records from the map. */
     CONFIRM_SERVER,
     /** Pinned profile installed, waiting for Android to join with it. */
     CONNECT
@@ -51,8 +52,8 @@ data class OnboardingReport(
     val timings: List<Pair<EnterpriseStep, Long>> = emptyList(),
     /** Onboarding session, or a saved registration. */
     val source: DataSource = DataSource.Onboarding,
-    /** Signed realm records fetched over the session, (federation, realm) to bytes, for saving. */
-    val fetchedRecords: Map<Pair<String, String>, ByteArray> = emptyMap()
+    /** Verified map answers with realm records fetched over the session, realm to the answer's bytes, for saving. */
+    val fetchedRecords: Map<String, ByteArray> = emptyMap()
 )
 
 data class ConnectOutcome(
@@ -75,8 +76,9 @@ data class ConnectOutcome(
  *
  * 1. [check]: onboarding session with the public GECKO identity → site query
  *    → login-server details for every saved account that fits (local: from
- *    the registration; visitor: realm record of the site's federation, fetched
- *    in parallel) → session released. No secret involved.
+ *    the registration; visitor: the realm's record of the site's federation,
+ *    from the map's named tree, fetched in parallel) → session released. No
+ *    secret involved.
  * 2. [connect]: for the account [decide] picked (or the user chose), the pinned
  *    profile via [EnterpriseProfileBuilder], then wait for Android to join.
  *
@@ -91,7 +93,8 @@ class EnterpriseOnboarding(
     private val installer: EnterpriseProfileInstaller,
     /** Reads what was negotiated after connecting (platform-specific, like [transport] and [installer]). */
     private val association: AssociationSource,
-    private val realmKey: () -> PublicKey = { PinnedRealmKey.publicKey },
+    /** The map server's key, against which saved realm answers are verified again. */
+    private val serverKey: () -> PublicKey = { PinnedServerKey.publicKey },
     private val clock: () -> Instant = Instant::now,
     // Measured in the lab (Router A's hostapd log): association to EAP success takes under 1 s;
     // against an impostor Android gives up after 3-4 attempts within ~5 s and then sends
@@ -107,9 +110,9 @@ class EnterpriseOnboarding(
         target: EnterpriseTarget,
         certificates: List<com.thesis.geckowifi.data.model.GeoCertificate>,
         accounts: List<AccountInfo>,
-        savedRecord: (federation: String, realm: String) -> ByteArray?,
+        savedAnswer: (realm: String) -> ByteArray?,
         source: DataSource.Saved
-    ): OnboardingReport = checkSaved(target, certificates, accounts, savedRecord, source, realmKey(), clock())
+    ): OnboardingReport = checkSaved(target, certificates, accounts, savedAnswer, source, serverKey(), clock())
 
     suspend fun check(
         target: EnterpriseTarget,
@@ -135,12 +138,16 @@ class EnterpriseOnboarding(
             val site = EnterpriseSite.from(target.ssid, siteCheck.certificates)
             step(EnterpriseStep.CONFIRM_SERVER)
             val matches = site?.let { matchAccounts(it, accounts) }.orEmpty()
+            // One answer per realm holds its records of every federation.
+            val realms = matches.filterIsInstance<AccountMatch.Visitor>().mapNotNull { it.account.realm }.distinct()
             val client = realmClientFor(network)
-            val fetched = java.util.concurrent.ConcurrentHashMap<Pair<String, String>, ByteArray>()
-            val checks = coroutineScope {
-                matches.map { match -> async { pinsFor(match, site!!, client, fetched) } }.awaitAll()
+            val fetches = coroutineScope {
+                realms.map { realm -> async { realm to client.fetch(realm) } }.awaitAll().toMap()
             }
-            OnboardingReport(null, siteCheck.result, site, checks, fetchedRecords = fetched.toMap())
+            val checks = matches.map { pinsFor(it, site!!, fetches) }
+            // Absence too: it replaces a saved answer the realm has since withdrawn.
+            val fetched = fetches.mapNotNull { (realm, f) -> (f as? RealmFetch.Fetched)?.let { realm to it.bytes } }.toMap()
+            OnboardingReport(null, siteCheck.result, site, checks, fetchedRecords = fetched)
         }
         return when (session) {
             is OnboardingOutcome.Failed -> OnboardingReport(session.reason, null, null, emptyList(), timings)
@@ -148,12 +155,7 @@ class EnterpriseOnboarding(
         }
     }
 
-    private suspend fun pinsFor(
-        match: AccountMatch,
-        site: EnterpriseSite,
-        client: RealmRecordClient,
-        fetched: MutableMap<Pair<String, String>, ByteArray>
-    ): PinCheck {
+    private fun pinsFor(match: AccountMatch, site: EnterpriseSite, fetches: Map<String, RealmFetch>): PinCheck {
         val realm = match.account.realm!!
         return when (match) {
             is AccountMatch.Local -> when (val r = site.localPins(realm)) {
@@ -161,13 +163,10 @@ class EnterpriseOnboarding(
                 // Came with the map proof: incomplete, not forged.
                 is PinResult.Rejected -> PinCheck.Rejected(match, r.reason, hostile = false)
             }
-            is AccountMatch.Visitor -> when (val f = client.fetch(match.federation, realm)) {
-                is RealmFetch.Fetched -> when (val r = AuthenticatedEapPins.fromSignedRealmRecord(f.bytes, match.federation, realm, realmKey(), clock())) {
-                    is PinResult.Ok -> PinCheck.Pinned(match, r.pins).also { fetched[match.federation to realm] = f.bytes }
-                    is PinResult.Rejected -> PinCheck.Rejected(match, r.reason, hostile = true)
-                }
-                RealmFetch.NotFound -> PinCheck.Missing(match, "no record for $realm in ${match.federation}", MissingCause.NO_RECORD)
-                is RealmFetch.Unreachable -> PinCheck.Missing(match, "record server not reachable over this network: ${f.cause}", MissingCause.UNREACHABLE)
+            is AccountMatch.Visitor -> when (val f = fetches.getValue(realm)) {
+                is RealmFetch.Fetched -> visitorCheck(match, f.answer, clock())
+                is RealmFetch.ProofFailure -> PinCheck.Rejected(match, "the map server's answer for $realm doesn't verify: ${f.reason}", hostile = true)
+                is RealmFetch.Unreachable -> PinCheck.Missing(match, "map server not reachable over this network: ${f.cause}", MissingCause.UNREACHABLE)
             }
         }
     }
@@ -202,5 +201,28 @@ class EnterpriseOnboarding(
                 downgrade = "negotiated ${mode.wire} with ${joined.bssid ?: "the access point"}, but $registered is registered; GECKO removed the profile")
         }
         return ConnectOutcome(install, true, joined)
+    }
+}
+
+/**
+ * A visitor's check from a verified realm answer: pinned from the record of
+ * the site's federation, or [MissingCause.NO_RECORD] when the map proves the
+ * realm has none there. A record that can't be used (expired, unreadable)
+ * passed the map's proof, so it is broken, not forged.
+ */
+internal fun visitorCheck(match: AccountMatch.Visitor, answer: RealmAnswer, now: Instant): PinCheck {
+    val realm = answer.realm
+    if (answer.recordsOf(match.federation).isEmpty()) {
+        val elsewhere = answer.federations
+        return PinCheck.Missing(
+            match,
+            if (elsewhere.isEmpty()) "the map has no record for $realm"
+            else "the map has records for $realm in ${elsewhere.joinToString()}, not in ${match.federation}",
+            MissingCause.NO_RECORD
+        )
+    }
+    return when (val r = AuthenticatedEapPins.fromRealmAnswer(answer, match.federation, realm, now)) {
+        is PinResult.Ok -> PinCheck.Pinned(match, r.pins)
+        is PinResult.Rejected -> PinCheck.Rejected(match, r.reason, hostile = false)
     }
 }

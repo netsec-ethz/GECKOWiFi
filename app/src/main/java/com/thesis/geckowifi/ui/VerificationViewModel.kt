@@ -16,7 +16,12 @@ import com.thesis.geckowifi.data.remote.GeckoClient
 import com.thesis.geckowifi.discovery.Discovery
 import com.thesis.geckowifi.data.local.RegistrationCache
 import com.thesis.geckowifi.data.local.SavedLookup
-import com.thesis.geckowifi.data.local.SavedRealmRecord
+import com.thesis.geckowifi.data.local.SavedRealmAnswer
+import com.thesis.geckowifi.enterprise.REALM_ANSWER_MAX_AGE
+import com.thesis.geckowifi.enterprise.REALM_ANSWER_REFRESH_AFTER
+import com.thesis.geckowifi.enterprise.RealmAnswer
+import com.thesis.geckowifi.enterprise.RealmFetch
+import com.thesis.geckowifi.enterprise.RealmRecordClient
 import com.thesis.geckowifi.data.local.StoredVerdict
 import com.thesis.geckowifi.enterprise.DataSource
 import com.thesis.geckowifi.enterprise.usableSavedRegistration
@@ -243,7 +248,8 @@ class VerificationViewModel(
             onStep = { target, step -> enterpriseStep(target, step) },
             onResult = { recordEnterprise(it) },
             savedFor = { target, fix, area -> savedInputFor(target.ssid, fix, area.radiusMeters) },
-            onRecordsFetched = { saveRealmRecords(it) }
+            onRecordsFetched = { saveRealmAnswers(it, via = "GECKO onboarding") },
+            onAccountAdded = { account -> account.realm?.let { refreshRealmAnswers(listOf(it), force = true) } }
         ) else null
 
     /**
@@ -253,7 +259,7 @@ class VerificationViewModel(
      */
     var savedLookup by mutableStateOf(registrationCache?.lookup())
         private set
-    var savedRealmRecords by mutableStateOf(registrationCache?.realmRecords().orEmpty())
+    var savedRealmAnswers by mutableStateOf(registrationCache?.realmAnswers().orEmpty())
         private set
 
     /** Non-null while [registeredHere] shows the saved answer (no live one): when it was fetched. */
@@ -555,6 +561,7 @@ class VerificationViewModel(
             else -> QueryRoute.DEFAULT_ROUTE
         }
         engine.gecko = GeckoClient(baseUrl = SERVER_URL, network = cellular ?: wifi)
+        realmNetwork = cellular ?: wifi
         certProbe.network = probeOver
     }
 
@@ -604,21 +611,57 @@ class VerificationViewModel(
         val saved = savedLookup ?: return null
         val certificates = usableSavedRegistration(saved, ssid, fix.latitude, fix.longitude, radiusMeters, java.time.Instant.now())
             ?: return null
-        val records = savedRealmRecords
-        return SavedInput(certificates, DataSource.Saved(saved.fetchedAt, saved.viaDescription())) { federation, realm ->
-            records.firstOrNull { it.federation.equals(federation, true) && it.realm.equals(realm, true) }
-                ?.let { java.util.Base64.getDecoder().decode(it.signedBase64) }
+        val answers = savedRealmAnswers
+        val oldest = System.currentTimeMillis() - REALM_ANSWER_MAX_AGE.toMillis()
+        return SavedInput(certificates, DataSource.Saved(saved.fetchedAt, saved.viaDescription())) { realm ->
+            answers.firstOrNull { it.realm.equals(realm, true) && it.fetchedAt >= oldest }
+                ?.let { runCatching { java.util.Base64.getDecoder().decode(it.answerBase64) }.getOrNull() }
         }
     }
 
-    private fun saveRealmRecords(records: Map<Pair<String, String>, ByteArray>) {
+    /** Saves verified realm answers (realm to the answer's bytes). */
+    private fun saveRealmAnswers(answers: Map<String, ByteArray>, via: String) {
         val cache = registrationCache ?: return
         val now = System.currentTimeMillis()
-        records.forEach { (key, bytes) ->
-            cache.saveRealmRecord(SavedRealmRecord(key.first, key.second, now,
-                java.util.Base64.getEncoder().encodeToString(bytes), via = "GECKO onboarding"))
+        answers.forEach { (realm, bytes) ->
+            // Verified when fetched; read again here only for the federations it lists.
+            val federations = runCatching { RealmAnswer.verify(bytes, realm).federations }.getOrNull() ?: return@forEach
+            cache.saveRealmAnswer(SavedRealmAnswer(realm.lowercase(), now,
+                java.util.Base64.getEncoder().encodeToString(bytes), federations, via))
         }
-        savedRealmRecords = cache.realmRecords()
+        savedRealmAnswers = cache.realmAnswers()
+    }
+
+    /** Where realm answers are fetched outside onboarding: the map client's network ([rebindGeckoClient]). */
+    private var realmNetwork: android.net.Network? = null
+
+    /**
+     * Fetches the records of [realms] from the map server and saves the
+     * verified answers, so a visitor's network can be joined without
+     * onboarding, or while the map is blocked there. Only realms whose saved
+     * answer is older than [REALM_ANSWER_REFRESH_AFTER], unless [force]
+     * (a new account). Best effort: a failure keeps what is saved.
+     */
+    private fun refreshRealmAnswers(realms: Collection<String>, force: Boolean = false) {
+        if (registrationCache == null) return
+        val now = System.currentTimeMillis()
+        val due = realms.map { it.lowercase() }.distinct().filter { realm ->
+            force || savedRealmAnswers.none { it.realm == realm && now - it.fetchedAt < REALM_ANSWER_REFRESH_AFTER.toMillis() }
+        }
+        if (due.isEmpty()) return
+        val client = RealmRecordClient(baseUrl = SERVER_URL, network = realmNetwork)
+        val via = boundRoute.label()
+        viewModelScope.launch {
+            val fetched = due.mapNotNull { realm ->
+                when (val f = client.fetch(realm)) {
+                    is RealmFetch.Fetched -> realm to f.bytes
+                    is RealmFetch.ProofFailure -> null.also { android.util.Log.w("GeckoRealm", "$realm: proof failure: ${f.reason}") }
+                    is RealmFetch.Unreachable -> null.also { android.util.Log.i("GeckoRealm", "$realm: ${f.cause}") }
+                }
+            }.toMap()
+            android.util.Log.i("GeckoRealm", "fetched ${fetched.keys} of $due")
+            if (fetched.isNotEmpty()) saveRealmAnswers(fetched, via)
+        }
     }
 
     /**
@@ -647,6 +690,8 @@ class VerificationViewModel(
             )
             registrationCache?.saveLookup(saved)
             savedLookup = saved
+            // The map server is reachable: a good moment to refresh the accounts' realm records.
+            enterprise?.accounts?.mapNotNull { it.realm }?.let { refreshRealmAnswers(it) }
             return
         }
         val now = java.time.Instant.now()
@@ -712,7 +757,7 @@ class VerificationViewModel(
         historyStore.clear()
         decisionCache.invalidateAll()
         savedLookup = null
-        savedRealmRecords = emptyList()
+        savedRealmAnswers = emptyList()
         registrationsSavedAt = null
         registeredHere = emptyList()
         certLookup = null
@@ -1173,7 +1218,7 @@ class VerificationViewModel(
             federation = run.report.site?.federation,
             operatorName = run.report.site?.operatorName,
             pinsFrom = when (val source = pins?.source) {
-                is PinSource.RealmRecord -> "Signed record of ${source.displayName ?: pins.realm} in ${pins.federation}"
+                is PinSource.RealmRecord -> "The map's record of ${source.displayName ?: pins.realm} in ${pins.federation} (registered by ${source.authority})"
                 is PinSource.SiteCertificate -> "This network's registration (${source.certificateId})"
                 null -> null
             },
@@ -1182,7 +1227,7 @@ class VerificationViewModel(
             onboardingFailure = run.report.onboardingFailure,
             accounts = run.report.checks.map {
                 "${it.match.account.identity}: " + when (it) {
-                    is PinCheck.Pinned -> "server confirmed (" + (if (it.pins.source is PinSource.RealmRecord) "${it.pins.federation} record" else "registration") + ")"
+                    is PinCheck.Pinned -> "server confirmed (" + (if (it.pins.source is PinSource.RealmRecord) "${it.pins.federation} realm record" else "registration") + ")"
                     is PinCheck.Rejected -> "rejected, ${it.reason}"
                     is PinCheck.Missing -> "not confirmed, ${it.reason}"
                 }

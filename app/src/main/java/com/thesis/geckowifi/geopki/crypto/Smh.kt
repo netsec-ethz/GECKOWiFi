@@ -17,20 +17,29 @@ import geopki.SignedMapHead as ProtoSignedMapHead
 
 data class CtLogServer(val logId: ByteArray, val signedTreeHead: ByteArray)
 
-/** The map format this client understands (geopki `crypto.MapHeadVersion`). */
-const val MAP_HEAD_VERSION = 2
+/**
+ * The map format this client understands (geopki `crypto.MapHeadVersion`):
+ * 3 = the map head also signs the root of the named tree (see [NamedProof]).
+ */
+const val MAP_HEAD_VERSION = 3
 
 data class MapHead(
     val version: Int,
     val rootHash: SHA256Hash,
     val timestamp: Long,
-    val coveredCtLogServers: List<CtLogServer>
+    val coveredCtLogServers: List<CtLogServer>,
+    /** Root of the named tree; signed from version 3, null before. */
+    val namedRootHash: SHA256Hash? = null
 ) {
-    /** The bytes the signature is computed over: version (BE32) | root | timestamp (BE64) | logs. */
+    /**
+     * The bytes the signature is computed over: version (BE32) | root |
+     * named root (from version 3) | timestamp (BE64) | logs.
+     */
     fun tbsBytes(): ByteArray {
         val out = ByteArrayOutputStream()
         out.write(bigEndianIntBytes(version))
         out.write(rootHash.bytes)
+        if (version >= 3) out.write((namedRootHash ?: bytesToHash(ByteArray(0))).bytes)
         out.write(bigEndianLongBytes(timestamp))
         coveredCtLogServers.forEach {
             out.write(it.logId)
@@ -53,7 +62,8 @@ class SignedMapHead(val mapHead: MapHead, val signature: ByteArray) {
             ProtoCTLogServer(LogId = it.logId.toByteString(), SignedTreeHead = it.signedTreeHead.toByteString())
         },
         Signature = signature.toByteString(),
-        Version = mapHead.version
+        Version = mapHead.version,
+        NamedRootHash = mapHead.namedRootHash?.bytes?.toByteString() ?: okio.ByteString.EMPTY
     )
 
     /** Re-serializes this SMH (including the signature). Mirrors Go's `SignedMapHead.Marshal`. */
@@ -67,7 +77,9 @@ class SignedMapHead(val mapHead: MapHead, val signature: ByteArray) {
                 timestamp = proto.Timestamp,
                 coveredCtLogServers = proto.CoveredCTLogServers.map {
                     CtLogServer(it.LogId.toByteArray(), it.SignedTreeHead.toByteArray())
-                }
+                },
+                // Like Go, a missing named root reads as the zero hash.
+                namedRootHash = if (proto.Version >= 3) bytesToHash(proto.NamedRootHash.toByteArray()) else null
             ),
             signature = proto.Signature.toByteArray()
         )

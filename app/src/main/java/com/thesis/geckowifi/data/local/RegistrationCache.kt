@@ -40,22 +40,26 @@ data class SavedLookup(
     val certificates: List<GeoCertificate>
 )
 
-/** A signed realm record (bytes as fetched, re-verified on every use), with when and how it arrived. */
+/**
+ * The map server's answer for a realm's records (bytes as fetched, verified
+ * again on every use), with when and how it arrived, and which federations
+ * it had records in (for the Saved Data screen; not used for any decision).
+ */
 @Serializable
-data class SavedRealmRecord(
-    val federation: String,
+data class SavedRealmAnswer(
     val realm: String,
     val fetchedAt: Long,
-    /** Base64 of the binary SignedRealmRecord. */
-    val signedBase64: String,
+    /** Base64 of the binary NamedResponse. */
+    val answerBase64: String,
+    val federations: List<String> = emptyList(),
     val via: String? = null
 )
 
 interface RegistrationCache {
     fun lookup(): SavedLookup?
     fun saveLookup(lookup: SavedLookup)
-    fun realmRecords(): List<SavedRealmRecord>
-    fun saveRealmRecord(record: SavedRealmRecord)
+    fun realmAnswers(): List<SavedRealmAnswer>
+    fun saveRealmAnswer(answer: SavedRealmAnswer)
     /** Deletes the saved answer only; realm records aren't tied to a place and expire on their own. */
     fun clearLookup()
     fun clear()
@@ -63,39 +67,41 @@ interface RegistrationCache {
 
 class InMemoryRegistrationCache : RegistrationCache {
     private var lookup: SavedLookup? = null
-    private val records = linkedMapOf<Pair<String, String>, SavedRealmRecord>()
+    private val records = linkedMapOf<String, SavedRealmAnswer>()
     override fun lookup() = lookup
     override fun saveLookup(lookup: SavedLookup) { this.lookup = lookup }
-    override fun realmRecords() = records.values.toList()
-    override fun saveRealmRecord(record: SavedRealmRecord) { records[record.federation to record.realm] = record }
+    override fun realmAnswers() = records.values.toList()
+    override fun saveRealmAnswer(answer: SavedRealmAnswer) { records[answer.realm] = answer }
     override fun clearLookup() { lookup = null }
     override fun clear() { lookup = null; records.clear() }
 }
 
 class SharedPrefsRegistrationCache(private val prefs: SharedPreferences) : RegistrationCache {
     private val json = Json { ignoreUnknownKeys = true; coerceInputValues = true }
-    private val records = ListSerializer(SavedRealmRecord.serializer())
+    private val records = ListSerializer(SavedRealmAnswer.serializer())
 
     override fun lookup(): SavedLookup? = prefs.getString(LOOKUP, null)
         ?.let { runCatching { json.decodeFromString(SavedLookup.serializer(), it) }.getOrNull() }
 
     override fun saveLookup(lookup: SavedLookup) = prefs.edit { putString(LOOKUP, json.encodeToString(SavedLookup.serializer(), lookup)) }
 
-    override fun realmRecords(): List<SavedRealmRecord> = prefs.getString(RECORDS, null)
+    override fun realmAnswers(): List<SavedRealmAnswer> = prefs.getString(ANSWERS, null)
         ?.let { runCatching { json.decodeFromString(records, it) }.getOrNull() }
         .orEmpty()
 
-    override fun saveRealmRecord(record: SavedRealmRecord) {
-        val kept = realmRecords().filterNot { it.federation == record.federation && it.realm == record.realm }
-        prefs.edit { putString(RECORDS, json.encodeToString(records, kept + record)) }
+    override fun saveRealmAnswer(answer: SavedRealmAnswer) {
+        val kept = realmAnswers().filterNot { it.realm == answer.realm }
+        // The signed realm records of the lab's realm server (before map version 3) are dropped.
+        prefs.edit { putString(ANSWERS, json.encodeToString(records, kept + answer)); remove(OLD_RECORDS) }
     }
 
     override fun clearLookup() = prefs.edit { remove(LOOKUP) }
 
-    override fun clear() = prefs.edit { remove(LOOKUP); remove(RECORDS) }
+    override fun clear() = prefs.edit { remove(LOOKUP); remove(ANSWERS); remove(OLD_RECORDS) }
 
     private companion object {
         const val LOOKUP = "lookup"
-        const val RECORDS = "realm_records"
+        const val ANSWERS = "realm_answers"
+        const val OLD_RECORDS = "realm_records"
     }
 }

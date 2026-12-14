@@ -51,7 +51,7 @@ import com.thesis.geckowifi.ui.viaDescription
 fun SavedDataScreen(viewModel: VerificationViewModel, onBack: () -> Unit) {
     var confirmDelete by remember { mutableStateOf(false) }
     val lookup = viewModel.savedLookup
-    val records = viewModel.savedRealmRecords
+    val records = viewModel.savedRealmAnswers
     val verdicts = viewModel.checks.count { !it.isDemo }
 
     Column(Modifier.fillMaxWidth()) {
@@ -87,11 +87,13 @@ fun SavedDataScreen(viewModel: VerificationViewModel, onBack: () -> Unit) {
 
             SectionCard("Login server records") {
                 if (records.isEmpty()) {
-                    Text("None saved. They are saved when GECKO fetches one for your account during onboarding.",
+                    Text("None saved. GECKO fetches your accounts' records from the map when you add an account, " +
+                        "and during onboarding.",
                         style = MaterialTheme.typography.bodyMedium)
                 }
                 records.forEach {
-                    DetailRow("${it.realm} (${it.federation})", "${timeText(it.fetchedAt)}${it.via?.let { v -> ", $v" }.orEmpty()}", mono = false)
+                    val federations = if (it.federations.isEmpty()) "no record in the map" else it.federations.joinToString()
+                    DetailRow("${it.realm} ($federations)", "${timeText(it.fetchedAt)}${it.via?.let { v -> ", $v" }.orEmpty()}", mono = false)
                 }
             }
 

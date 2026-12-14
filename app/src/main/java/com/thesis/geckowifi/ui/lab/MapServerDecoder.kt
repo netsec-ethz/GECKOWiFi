@@ -114,6 +114,7 @@ object MapServerDecoder {
     private fun mapHead(h: ProtoSignedMapHead) = buildJsonObject {
         put("version", h.Version)
         put("root_hash", hex(h.RootHash))
+        if (h.Version >= 3) put("named_root_hash", hex(h.NamedRootHash))
         put("timestamp", nanosToText(h.Timestamp))
         putJsonArray("covered_ct_logs") {
             h.CoveredCTLogServers.forEach { addJsonObject { put("log_id", hex(it.LogId)); put("signed_tree_head", hex(it.SignedTreeHead)) } }

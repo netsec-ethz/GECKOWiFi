@@ -77,6 +77,9 @@ fun verifyResponse(response: ProtoResponse, query: GeoPkiQuery, publicKey: Publi
     val protoSmh = response.geopki_SignedMapHead
         ?: throw GeoPkiVerificationException("response does not contain a SMH")
     val smh = SignedMapHead.fromProto(protoSmh)
+    if (smh.mapHead.version != MAP_HEAD_VERSION) {
+        throw GeoPkiVerificationException("the SMH has map version ${smh.mapHead.version}, expected $MAP_HEAD_VERSION")
+    }
     if (!smh.verify(publicKey)) throw GeoPkiVerificationException("signature on the SMH is invalid")
 
     val nodes = ArrayList<Node>(response.Nodes.size)

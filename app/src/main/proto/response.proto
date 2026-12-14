@@ -25,6 +25,9 @@ message SignedMapHead {
 
   // the map format, see crypto.MapHeadVersion
   uint32 Version = 5;
+
+  // the root hash of the named tree, signed from map version 3
+  bytes NamedRootHash = 6;
 }
 
 // a node corresponds to a database row
@@ -59,4 +62,23 @@ message Response {
   repeated Node Nodes = 4;
 
   repeated bytes Certificates = 5;
+}
+
+// the path from the named tree's root to a key: bit d of Bitmap (most
+// significant first) is set if the sibling at depth d+1 isn't empty; Siblings
+// holds those, from the root down
+message NamedProof {
+  bytes Bitmap = 1;
+  repeated bytes Siblings = 2;
+}
+
+// the answer to GET /v1/named/<type>/<name>: the records stored under
+// (type, name), as submitted (JSON), with the proof that they are all of them;
+// no records and a valid proof means there are none
+message NamedResponse {
+  SignedConsistencyHead SignedConsistencyHead = 1;
+  SignedMapHead SignedMapHead = 2;
+  bytes InclusionProof = 3;
+  repeated bytes Records = 4;
+  NamedProof Proof = 5;
 }

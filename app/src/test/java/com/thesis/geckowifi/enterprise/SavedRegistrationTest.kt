@@ -7,7 +7,8 @@ import com.thesis.geckowifi.data.model.VerificationState
 import com.thesis.geckowifi.network.RsnProfile
 import com.thesis.geckowifi.enterprise.EnterpriseFixtures.now
 import com.thesis.geckowifi.enterprise.EnterpriseFixtures.otherKey
-import com.thesis.geckowifi.enterprise.EnterpriseFixtures.realmKey
+import com.thesis.geckowifi.enterprise.EnterpriseFixtures.answer
+import com.thesis.geckowifi.enterprise.EnterpriseFixtures.serverKey
 import com.thesis.geckowifi.enterprise.EnterpriseFixtures.record
 import com.thesis.geckowifi.enterprise.EnterpriseFixtures.sign
 import com.thesis.geckowifi.enterprise.EnterpriseFixtures.siteCert
@@ -85,7 +86,7 @@ class SavedRegistrationTest {
     @Test
     fun local_pinsFromTheSavedRegistration_proceed() {
         val report = checkSaved(target, listOf(cert(federation = null, realms = listOf("homeuni.test"))), store.accounts(),
-            { _, _ -> null }, source, realmKey.public, now)
+            { null }, source, serverKey.public, now)
 
         assertEquals(VerificationState.REGISTERED, report.siteResult!!.state)
         assertEquals(source, report.source)
@@ -96,7 +97,7 @@ class SavedRegistrationTest {
     fun visitor_savedRecord_proceeds() {
         val bytes = sign(record())
         val report = checkSaved(target, listOf(cert()), store.accounts(),
-            { f, r -> bytes.takeIf { f == "eduroam" && r == "homeuni.test" } }, source, realmKey.public, now)
+            { r -> bytes.takeIf { r == "homeuni.test" } }, source, serverKey.public, now)
 
         val proceed = decideOn(report) as Decision.Proceed
         assertEquals(listOf("radius.homeuni.test"), proceed.pins.serverNames)
@@ -104,7 +105,7 @@ class SavedRegistrationTest {
 
     @Test
     fun visitor_noSavedRecord_missing_soTheCallerCanOnboard() {
-        val report = checkSaved(target, listOf(cert()), store.accounts(), { _, _ -> null }, source, realmKey.public, now)
+        val report = checkSaved(target, listOf(cert()), store.accounts(), { null }, source, serverKey.public, now)
 
         assertEquals(MissingCause.NOT_SAVED, (report.checks.single() as PinCheck.Missing).cause)
         val ask = decideOn(report) as Decision.NeedAccount
@@ -112,26 +113,36 @@ class SavedRegistrationTest {
     }
 
     @Test
-    fun visitor_savedRecordWithBadSignature_hostile() {
+    fun visitor_savedAnswerWithBadSignature_hostile() {
         val forged = sign(record(), otherKey)
-        val report = checkSaved(target, listOf(cert()), store.accounts(), { _, _ -> forged }, source, realmKey.public, now)
+        val report = checkSaved(target, listOf(cert()), store.accounts(), { forged }, source, serverKey.public, now)
 
         assertTrue((report.checks.single() as PinCheck.Rejected).hostile)
         assertTrue((decideOn(report) as Decision.Block).hostile)
     }
 
     @Test
-    fun visitor_savedRecordExpiredSinceSaving_notUsed() {
+    fun visitor_savedRecordExpiredSinceSaving_notUsed_soTheCallerCanOnboard() {
         val stale = sign(record(expiresAt = now.minusSeconds(60)))
-        val report = checkSaved(target, listOf(cert()), store.accounts(), { _, _ -> stale }, source, realmKey.public, now)
+        val report = checkSaved(target, listOf(cert()), store.accounts(), { stale }, source, serverKey.public, now)
 
-        assertNotNull(decideOn(report) as? Decision.Block)
+        assertEquals(MissingCause.NOT_SAVED, (report.checks.single() as PinCheck.Missing).cause)
+        assertNotNull(decideOn(report) as? Decision.NeedAccount)
+    }
+
+    @Test
+    fun visitor_savedAbsence_isNotTakenAsFinal_soTheCallerCanOnboard() {
+        // The realm may have registered a record since the answer was saved.
+        val absent = answer(emptyList())
+        val report = checkSaved(target, listOf(cert()), store.accounts(), { absent }, source, serverKey.public, now)
+
+        assertEquals(MissingCause.NOT_SAVED, (report.checks.single() as PinCheck.Missing).cause)
     }
 
     @Test
     fun advertisedSecurityDiffersFromSavedRegistration_conflictAndBlocked() {
         val openAp = target.copy(profile = RsnProfile.fromCapabilities("[ESS]"))
-        val report = checkSaved(openAp, listOf(cert()), store.accounts(), { _, _ -> sign(record()) }, source, realmKey.public, now)
+        val report = checkSaved(openAp, listOf(cert()), store.accounts(), { sign(record()) }, source, serverKey.public, now)
 
         assertEquals(VerificationState.CONFLICT, report.siteResult!!.state)
         assertTrue(decideOn(report) is Decision.Block)

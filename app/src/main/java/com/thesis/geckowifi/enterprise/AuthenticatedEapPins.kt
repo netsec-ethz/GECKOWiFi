@@ -1,13 +1,12 @@
 package com.thesis.geckowifi.enterprise
 
+import com.thesis.geckowifi.data.model.AuthServer
+import com.thesis.geckowifi.data.model.EAPMethodSpec
 import com.thesis.geckowifi.data.model.GeoCertificate
 import com.thesis.geckowifi.verification.pinnedCaCertificates
-import gecko.realm.RealmRecord
-import gecko.realm.SignedRealmRecord
-import java.io.ByteArrayInputStream
-import java.security.PublicKey
-import java.security.Signature
-import java.security.cert.CertificateFactory
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 import java.security.cert.X509Certificate
 import java.time.Duration
 import java.time.Instant
@@ -20,13 +19,18 @@ enum class Phase2 { PAP, MSCHAP, MSCHAPV2, GTC }
 
 /** Where a set of pins came from, for the UI and the evidence log. */
 sealed interface PinSource {
-    /** A [SignedRealmRecord] whose signature verified against [PinnedRealmKey]. */
+    /** The realm's record in the map's named tree, from a verified map answer ([RealmAnswer]). */
     data class RealmRecord(
-        val issuedAt: Instant,
+        /** The record's not_valid_before, if it has one. */
+        val validFrom: Instant?,
         val expiresAt: Instant,
         val supportUrl: String?,
         /** The home institution's name, from the record ("Uni Wipkingen"). */
-        val displayName: String?
+        val displayName: String?,
+        /** The registration authority that signed it, e.g. the federation operator ("switch"). */
+        val authority: String,
+        /** When the map server signed the map head the answer was proven against (epoch millis). */
+        val mapHeadMillis: Long
     ) : PinSource
 
     /** The `aaa` entry of a site GeoCert that arrived with a verified map proof (local user). */
@@ -46,7 +50,7 @@ sealed interface PinResult {
  * The constructor is private; instances come only from the two factories
  * below, which check where the values came from:
  *
- * - [fromSignedRealmRecord]: the realm's signed record (visitor case).
+ * - [fromRealmAnswer]: the realm's record in the map (visitor case).
  * - [fromSiteCertificate]: the site GeoCert's `aaa` entry for the realm (local
  *   user). Its input must be a certificate from a verified map answer
  *   ([com.thesis.geckowifi.data.remote.GeckoResponse.Success]); a
@@ -76,64 +80,58 @@ class AuthenticatedEapPins private constructor(
     override fun toString() = "AuthenticatedEapPins(${federation?.let { "$it/" }.orEmpty()}$realm, $method/$phase2, servers=$serverNames, source=$source)"
 
     companion object {
-        /** Tolerated device-clock skew for a record's `issued_at`. */
+        /** Tolerated device-clock skew for a record's `not_valid_before`. */
         private val CLOCK_SKEW: Duration = Duration.ofMinutes(5)
 
         /**
-         * Verifies [bytes] (a binary [SignedRealmRecord]) against [key] first
-         * and only then decodes the record: nothing unsigned is ever parsed
-         * into pins. [expectedFederation] is the site's federation (from its
-         * verified registration), [expectedRealm] the realm of the user's
-         * identity: a record is only valid within its own federation.
+         * Pins for a visitor of [expectedFederation] from realm [expectedRealm]'s
+         * record in [answer], a verified map answer ([RealmAnswer.verify]). The
+         * record must be the only one of that federation, valid at [now], and its
+         * payload a realm record (geopki `wifi.Realm`) for exactly this realm and
+         * federation. A realm without a record in the federation isn't handled
+         * here: check [RealmAnswer.recordsOf] first, it is an answer, not an error.
          */
-        fun fromSignedRealmRecord(
-            bytes: ByteArray,
+        fun fromRealmAnswer(
+            answer: RealmAnswer,
             expectedFederation: String,
             expectedRealm: String,
-            key: PublicKey = PinnedRealmKey.publicKey,
             now: Instant = Instant.now()
         ): PinResult {
-            val signed = runCatching { SignedRealmRecord.ADAPTER.decode(bytes) }.getOrNull()
-                ?: return PinResult.Rejected("the realm record is malformed")
-            val recordBytes = signed.record.toByteArray()
-            val valid = runCatching {
-                Signature.getInstance("SHA256withECDSA").run {
-                    initVerify(key)
-                    update(recordBytes)
-                    verify(signed.signature.toByteArray())
-                }
-            }.getOrDefault(false)
-            if (!valid) return PinResult.Rejected("the realm record's signature doesn't verify")
-
-            val record = runCatching { RealmRecord.ADAPTER.decode(recordBytes) }.getOrNull()
-                ?: return PinResult.Rejected("the signed realm record can't be decoded")
-            if (record.federation.isBlank()) {
-                return PinResult.Rejected("the realm record names no federation")
+            if (!answer.realm.equals(expectedRealm, ignoreCase = true)) {
+                return PinResult.Rejected("the answer is for realm ${answer.realm}, not $expectedRealm")
             }
-            if (!record.federation.equals(expectedFederation, ignoreCase = true)) {
-                return PinResult.Rejected("the record is for federation ${record.federation}, this network is in $expectedFederation")
+            val records = answer.recordsOf(expectedFederation)
+            val record = records.singleOrNull() ?: return PinResult.Rejected(
+                "the map has ${if (records.isEmpty()) "no" else records.size.toString()} records for $expectedRealm in $expectedFederation")
+            if (record.notValidBefore?.isAfter(now.plus(CLOCK_SKEW)) == true) {
+                return PinResult.Rejected("the realm record is only valid from ${record.notValidBefore}; check the device clock")
             }
-            if (!record.realm.equals(expectedRealm, ignoreCase = true)) {
-                return PinResult.Rejected("the record is for realm ${record.realm}, not $expectedRealm")
+            if (now.isAfter(record.notValidAfter)) {
+                return PinResult.Rejected("the realm record expired at ${record.notValidAfter}")
             }
-            val issuedAt = Instant.ofEpochSecond(record.issued_at)
-            val expiresAt = Instant.ofEpochSecond(record.expires_at)
-            if (record.expires_at <= 0L || !now.isBefore(expiresAt)) {
-                return PinResult.Rejected("the realm record expired at $expiresAt")
+            val realm = runCatching { realmJson.decodeFromJsonElement(RealmPayload.serializer(), record.payload) }.getOrNull()
+                ?: return PinResult.Rejected("the realm record's payload can't be read")
+            if (realm.version != 1) return PinResult.Rejected("unsupported realm record version ${realm.version}")
+            if (realm.realm != record.name) {
+                return PinResult.Rejected("the record names realm ${record.name}, its payload ${realm.realm}")
             }
-            if (issuedAt.isAfter(now.plus(CLOCK_SKEW))) {
-                return PinResult.Rejected("the realm record is issued in the future ($issuedAt); check the device clock")
+            if (!realm.federation.equals(expectedFederation, ignoreCase = true)) {
+                return PinResult.Rejected("the record is for federation ${realm.federation}, this network is in $expectedFederation")
             }
 
-            val method = parseMethod(record.eap_method) ?: return PinResult.Rejected("unsupported EAP method \"${record.eap_method}\"")
-            val phase2 = parsePhase2(method, record.phase2) ?: return PinResult.Rejected("unsupported inner method \"${record.phase2}\" for $method")
-            val outer = outerIdentity(record.outer_identity, record.realm) ?: return PinResult.Rejected(
-                "the outer identity ${record.outer_identity} isn't in realm ${record.realm}")
-            val cas = record.ca_der.map { der ->
-                parseCertificate(der.toByteArray()) ?: return PinResult.Rejected("a CA certificate in the record doesn't parse")
+            val (method, phase2) = chooseMethod(realm.eapMethods)
+                ?: return PinResult.Rejected("the realm record lists no EAP method this app supports")
+            val outer = outerIdentity(realm.outerIdentity.orEmpty(), realm.realm) ?: return PinResult.Rejected(
+                "the outer identity ${realm.outerIdentity} isn't in realm ${realm.realm}")
+            val pinnable = pinnable(realm.servers)
+            if (pinnable.isEmpty()) {
+                return PinResult.Rejected("the realm record has no server with a pinned CA certificate")
             }
-            return build(record.realm.lowercase(), record.federation.lowercase(), method, phase2, outer, cas, record.server_names,
-                PinSource.RealmRecord(issuedAt, expiresAt, record.support_url.ifBlank { null }, record.display_name.ifBlank { null }))
+            return build(realm.realm, realm.federation.lowercase(), method, phase2, outer,
+                pinnable.flatMap { it.second }.distinctBy { it.encoded.contentHashCode() },
+                pinnable.flatMap { it.first }.distinct(),
+                PinSource.RealmRecord(record.notValidBefore, record.notValidAfter, realm.supportUrl?.ifBlank { null },
+                    realm.displayName?.ifBlank { null }, record.authority, answer.mapHeadMillis))
         }
 
         /**
@@ -147,13 +145,9 @@ class AuthenticatedEapPins private constructor(
         fun fromSiteCertificate(certificate: GeoCertificate, userRealm: String): PinResult {
             val aaa = certificate.wifi.enterprise?.aaa.orEmpty().firstOrNull { it.coversRealm(userRealm) }
                 ?: return PinResult.Rejected("${certificate.certificateId} registers no servers for realm $userRealm")
-            val (method, phase2) = aaa.eapMethods.firstNotNullOfOrNull { spec ->
-                val m = parseMethod(spec.method) ?: return@firstNotNullOfOrNull null
-                spec.phase2.firstNotNullOfOrNull { parsePhase2(m, it) }?.let { m to it }
-            } ?: return PinResult.Rejected("${certificate.certificateId} lists no EAP method this app supports for $userRealm")
-            val pinnable = aaa.servers.filter { it.names.isNotEmpty() }
-                .map { it.names to it.pinnedCaCertificates() }
-                .filter { (_, cas) -> cas.isNotEmpty() }
+            val (method, phase2) = chooseMethod(aaa.eapMethods)
+                ?: return PinResult.Rejected("${certificate.certificateId} lists no EAP method this app supports for $userRealm")
+            val pinnable = pinnable(aaa.servers)
             if (pinnable.isEmpty()) {
                 return PinResult.Rejected("${certificate.certificateId} registers no CA certificate for $userRealm, so Android has nothing to pin")
             }
@@ -164,6 +158,24 @@ class AuthenticatedEapPins private constructor(
                 pinnable.flatMap { it.first }.distinct(),
                 PinSource.SiteCertificate(certificate.certificateId))
         }
+
+        /** The first EAP method (and its first inner method) this app supports. */
+        private fun chooseMethod(specs: List<EAPMethodSpec>): Pair<EapMethod, Phase2>? = specs.firstNotNullOfOrNull { spec ->
+            val m = parseMethod(spec.method) ?: return@firstNotNullOfOrNull null
+            spec.phase2.firstNotNullOfOrNull { parsePhase2(m, it) }?.let { m to it }
+        }
+
+        /**
+         * The servers Android can pin: with names and CA certificates whose key
+         * is pinned. Android pins a CA certificate, not a key hash, so a server
+         * with only `ca_spki_sha256` or leaf pins gives nothing to enforce.
+         */
+        private fun pinnable(servers: List<AuthServer>): List<Pair<List<String>, List<X509Certificate>>> =
+            servers.filter { it.names.isNotEmpty() }
+                .map { it.names to it.pinnedCaCertificates() }
+                .filter { (_, cas) -> cas.isNotEmpty() }
+
+        private val realmJson = Json { ignoreUnknownKeys = false }
 
         private fun build(
             realm: String, federation: String?, method: EapMethod, phase2: Phase2, outer: String,
@@ -204,9 +216,18 @@ class AuthenticatedEapPins private constructor(
             if (value.isBlank()) return "anonymous@${realm.lowercase()}"
             return value.takeIf { it.substringAfterLast('@', "").equals(realm, ignoreCase = true) }
         }
-
-        private fun parseCertificate(der: ByteArray): X509Certificate? = runCatching {
-            CertificateFactory.getInstance("X.509").generateCertificate(ByteArrayInputStream(der)) as X509Certificate
-        }.getOrNull()
     }
 }
+
+/** The payload of a realm record (geopki `wifi.Realm`, version 1). */
+@Serializable
+private data class RealmPayload(
+    val version: Int = 0,
+    val realm: String = "",
+    val federation: String = "",
+    @SerialName("display_name") val displayName: String? = null,
+    @SerialName("support_url") val supportUrl: String? = null,
+    @SerialName("eap_methods") val eapMethods: List<EAPMethodSpec> = emptyList(),
+    @SerialName("outer_identity") val outerIdentity: String? = null,
+    val servers: List<AuthServer> = emptyList()
+)
