@@ -6,10 +6,9 @@
 # public material into the app.
 #
 # Regenerating the CERTIFICATES is safe to repeat (e.g. after a rename): the
-# realm-signing key and the RADIUS/password secrets are PRESERVED if they
-# already exist, so the app's pinned realm key does not change. Only the CAs
+# RADIUS/password secrets are PRESERVED if they already exist. Only the CAs
 # change, so afterwards re-copy the onboarding CA into the app (done here) and
-# re-sign the realm records.
+# publish the realm records again (dashboard: "Sign and publish").
 #
 # Runs in Git Bash (OpenSSL 1.1.1) or WSL. Usage: lab/eduroam/make-pki.sh
 set -euo pipefail
@@ -25,9 +24,9 @@ RAW="$ROOT/app/src/main/res/raw"
 . <(tr -d '\r' < "$HERE/names.env")
 
 # Regenerating certs is the point of re-running this; wipe only the certs.
-# Keep the realm-signing key and secrets so pins/passwords/secrets survive.
+# Keep the secrets so passwords and RADIUS secrets survive.
 rm -rf "$PKI"
-mkdir -p "$PKI" "$OUT/realm" "$OUT/radius" "$RAW"
+mkdir -p "$PKI" "$OUT/radius" "$RAW"
 cd "$PKI"
 
 # Our own minimal config, so OpenSSL's default one adds no extensions of its
@@ -82,20 +81,6 @@ leaf "$B2_CERT_FILE" "$LEGIT_CA_FILE" "$ONBOARD_SERVER_NAME" "DNS:$ONBOARD_SERVE
 
 openssl dhparam -out dh.pem 2048 2>/dev/null
 rm -f req.cnf ./*.srl
-
-# Realm-record signing key: ECDSA P-256, the same scheme as the map head.
-# Preserved across runs so the app's pinned realm key (PinnedRealmKey.kt) stays
-# valid; records are re-signed with it after a rename.
-if [ ! -f "$OUT/realm/realm-signing.key" ]; then
-    (cd "$OUT/realm"
-     openssl ecparam -name prime256v1 -genkey -noout 2>/dev/null | openssl pkcs8 -topk8 -nocrypt -out realm-signing.key
-     openssl ec -in realm-signing.key -pubout -outform DER -out realm-signing.pub.der 2>/dev/null)
-    echo "NEW realm-signing key; pin it in app/.../eduroam/PinnedRealmKey.kt:"
-    base64 -w0 "$OUT/realm/realm-signing.pub.der" 2>/dev/null || base64 "$OUT/realm/realm-signing.pub.der" | tr -d '\n'
-    echo
-else
-    echo "Kept existing realm-signing key (PinnedRealmKey.kt unchanged)."
-fi
 
 # RADIUS shared secrets and the test account's password. Preserved if present.
 if [ ! -f "$OUT/radius/secrets.env" ]; then

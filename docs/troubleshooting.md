@@ -35,8 +35,8 @@ reach these services.
 ## Reaching the servers
 
 ```powershell
-curl.exe http://192.168.137.1:1234/                                    # map server (404 = reachable)
-curl.exe http://192.168.137.1:1235/v1/realm/eduroam-lab/uni-wipkingen.ch   # realm server
+curl.exe http://192.168.137.1:1234/                                 # map server (404 = reachable)
+curl.exe http://192.168.137.1:1234/v1/named/realm/uni-wipkingen.ch  # realm records (200, binary)
 ```
 
 A firewall rule limits each port to `192.168.137.0/24`; `lab/eduroam/firewall-rules.ps1`

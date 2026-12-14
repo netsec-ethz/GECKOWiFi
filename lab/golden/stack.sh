@@ -12,8 +12,7 @@
 #   The WSL PostgreSQL and its databases are not touched.
 # - one new tree in the lab's Trillian (deleted again by `down`).
 # - a geopki server built from $GEOPKI_DIR into ~/Thesis/geopki-scratch,
-#   with its own keys, on port 1236. The demo server on 1234 and the realm
-#   server on 1235 (lab/realm) keep running.
+#   with its own keys, on port 1236. The demo server on 1234 keeps running.
 # - state (keys, tree id, logs) in ~/Thesis/geopki-scratch, removed by `down`.
 # - NAMED_AUTHORITIES: optional authorities file for named records (--authorities).
 set -euo pipefail

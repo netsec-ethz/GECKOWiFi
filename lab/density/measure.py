@@ -127,8 +127,8 @@ def main():
     ap.add_argument("--server", default="http://localhost:1236")
     ap.add_argument("--radius", type=int, action="append", help="lookup radius in m (default 25, 50, 100)")
     args = ap.parse_args()
-    if args.server.rstrip("/").endswith((":1234", ":1235")):
-        raise SystemExit("1234 is the demo server, 1235 the realm server; measure against the experiment server (1236)")
+    if args.server.rstrip("/").endswith(":1234"):
+        raise SystemExit("1234 is the demo server; measure against the experiment server (1236)")
 
     with open(args.certs, encoding="utf-8") as f:
         meta = json.load(f)

@@ -2,21 +2,21 @@
 
 The lab that GECKOGuard's `device` flavor runs against: two access points with
 the same SSID, where router A is the genuine network and router B an evil twin.
-A laptop runs the map server, the realm-record server and the captive-portal
-server; an Android tablet runs the app.
+A laptop runs the map server and the captive-portal server; an Android tablet
+runs the app.
 
 ```
 internet ── laptop WiFi ── laptop ── USB Ethernet 192.168.137.1
                               │                 │
                      WSL: map server       A  WAN 192.168.137.50, LAN 192.168.8.1
-                     realm + portal server      │
+                     portal server              │
                      (.10 genuine, .20 attacker)
                                             B  WAN 192.168.8.115, LAN 192.168.247.1
 ```
 
 | Device | Role |
 |---|---|
-| Laptop (Windows 11, WSL2) | Map server, realm server, portal server, internet sharing, builds |
+| Laptop (Windows 11, WSL2) | Map server, portal server, internet sharing, builds |
 | GL.iNet GL-MT300N-V2, "A" | Genuine access point |
 | GL.iNet GL-MT300N-V2, "B" | Evil twin |
 | Samsung Galaxy Tab A11 (WiFi only) | Test device |
@@ -31,7 +31,6 @@ checking.
 | | Address |
 |---|---|
 | Map server | `http://192.168.137.1:1234` |
-| Realm-record server | `http://192.168.137.1:1235` |
 | Portal server, genuine / attacker | `192.168.137.10` / `192.168.137.20` (ports 80, 443) |
 | Router A | WAN `192.168.137.50`, LAN `192.168.8.1` |
 | Router B | WAN `192.168.8.115` (reserved on A), LAN `192.168.247.1` |
@@ -41,8 +40,8 @@ checking.
 `lab/dashboard/` is a local web dashboard that shows the state of every part of
 the lab and starts what's missing. Run `start-dashboard.cmd` (or `python
 dashboard.py`) and open <http://127.0.0.1:8765>. **Start lab** brings the whole
-laptop side up in order: Docker/Trillian, the map server, the realm server,
-FreeRADIUS, internet sharing and the firewall rules. It also drives the attack
+laptop side up in order: Docker/Trillian, the map server, FreeRADIUS, internet
+sharing and the firewall rules, and publishes missing realm records. It also drives the attack
 scenarios (below). Use it instead of starting the pieces by hand.
 
 The rest of this document is what the dashboard automates, for when something
@@ -69,13 +68,20 @@ the checkout the dashboard points at (`GEOPKI_DIR`, by default
 cd ~/Thesis/geopki-typed
 source .envrc
 go run ./cmd/geopki-server --address=0.0.0.0 --port=1234 \
-  --trillian-address=127.0.0.1:8090 --clog-id=$CLOG_ID
+  --trillian-address=127.0.0.1:8090 --clog-id=$CLOG_ID \
+  --authorities=$NAMED_AUTHORITIES
 ```
 
-`.envrc` holds `DATABASE_URL`, `CERT_INSERT_KEY`, `PRIVATE_KEY` and `CLOG_ID`;
-copies are in `lab-secrets/geopki/`. The admin page (every stored certificate,
-plus insert/delete/release; needs the insertion key) is at
-`http://192.168.137.1:1234/demo/admin.html`.
+`.envrc` holds `DATABASE_URL`, `CERT_INSERT_KEY`, `PRIVATE_KEY`, `CLOG_ID` and
+`NAMED_AUTHORITIES`; copies are in `lab-secrets/geopki/`. The checkout must be
+on the `named-records` branch (map version 3), and the database needs the
+`named_records` table (`database/tables/named_records.sql`).
+
+The admin page is at `http://192.168.137.1:1234/demo/admin.html` and needs the
+insertion key. It lists every certificate and every realm record, and can
+insert, remove and release both. For a realm record it also shows which sites
+its visitors use it at, and flags a site that lists different servers for the
+same realm.
 
 The server's public key is pinned in the app
 (`app/.../data/remote/PinnedServerKey.kt`); a server with a new key makes every
@@ -140,10 +146,17 @@ FreeRADIUS runs in WSL, one instance per role
 | attacker-b2 | 1816 | Uni Wipkingen CA → `onboard.gecko.ch` only | Evil twin with a valid onboarding certificate but not the home server |
 | attacker-b3 | 1818 | — | Keeps a victim connected, for data-plane demos |
 
-The realm-record server (`lab/realm`, Go) serves the signed record for
-`uni-wipkingen.ch` in federation `eduroam-lab`. Records are signed offline into
-`lab-secrets/realm/signed/`; the server only serves bytes and never holds the
-signing key. A second federation, `govroam`, exists for the scoping tests.
+Visitors get their home servers from realm records in the map
+([../docs/realm-records.md](../docs/realm-records.md)). The lab has one realm,
+`uni-wipkingen.ch`, in two federations: `eduroam-lab`, and `govroam` for the
+scoping tests. Each federation has its own test authority; the authorities
+file and the keys are in `lab-secrets/named/`.
+
+To change a record, edit its spec in `lab/realm/records/<federation>/` and
+press **Sign and publish** on the dashboard. That runs
+`lab/dashboard/wsl/actions.sh realm-publish`: it converts each spec with
+`lab/realm/named-payload.py`, signs it with the federation's key, submits it
+and releases. The dashboard warns 30 days before a record expires.
 
 Before a run, remove any manually saved `eduroam-lab` on the tablet (Android
 prefers a user-saved network to a suggestion) and enter the test password once
@@ -174,7 +187,7 @@ The enterprise demo has four scenes; the dashboard drives Router B's modes:
 |---|---|---|
 | 1 Genuine | Router A, legit RADIUS | Onboards, then connects with the pinned profile |
 | 2 Rogue certificate | Router B (B1) | Onboarding fails, no password sent |
-| 3 Withholding | Router B (B2), B blocks the map/realm servers | No answer, no password sent |
+| 3 Withholding | Router B (B2), B blocks the map server | No answer, no password sent |
 | 4 No GECKO | Router B (B1), a manual profile without pins | Android sends the credentials to the attacker (the baseline GECKO prevents) |
 
 The data-plane attacker tooling (connectivity, sniffing, credential capture

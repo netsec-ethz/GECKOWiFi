@@ -10,13 +10,12 @@ prototype does.
 |---|---|---|---|
 | GECKOGuard | Looks up registrations, verifies answers, judges networks, installs profiles | Samsung Galaxy Tab A11 | `app/` |
 | Android WiFi | Scans and joins networks, runs EAP (wpa_supplicant), shows approval dialogs, picks networks from suggestions | One UI 8.5 | `NetworkObserver`, `SpecifierOnboardingSession`, `SuggestionProfileInstaller` |
-| Local store | Saved answer, saved realm records, accounts (passwords encrypted with a Keystore key), verdicts | app storage | `RegistrationCache`, `AccountStore`, `VerdictStore` |
+| Local store | Saved answer, saved realm answers, accounts (passwords encrypted with a Keystore key), verdicts | app storage | `RegistrationCache`, `AccountStore`, `VerdictStore` |
 | Access point | Broadcasts the SSID. Open networks: captive portal. Enterprise: 802.1X authenticator in front of RADIUS | Router A genuine, Router B evil twin | |
 | Portal server | The captive portal's pages | `192.168.137.10` genuine, `.20` attacker | `portal/` |
 | Site RADIUS | The visited network's authentication server. Handles the onboarding identity itself (walled garden), proxies everyone else by realm | FreeRADIUS `legit` in WSL | `lab/eduroam/radius/` |
 | Home RADIUS | The user's home institution's server; checks the password | the same FreeRADIUS instance | |
-| Map server | GECKO map: what is registered at a place, with proofs and a signed map head | geopki + Trillian, `192.168.137.1:1234` | `GeckoClient`, key in `PinnedServerKey` |
-| Realm-record server | Signed realm records: which authentication server a realm uses within a federation | `lab/realm`, `192.168.137.1:1235` | `RealmRecordClient`, key in `PinnedRealmKey` |
+| Map server | GECKO map: what is registered at a place, and the realm records of federations, with proofs and a signed map head | geopki + Trillian, `192.168.137.1:1234` | `GeckoClient`, `RealmRecordClient`, key in `PinnedServerKey` |
 
 ## Looking up a place
 
@@ -92,23 +91,23 @@ connection.
 
 **Where the pins come from.** For a local user, from the site's GeoCert (the
 `aaa` entry for the user's realm). For a visitor of a federation, from the
-realm record that the user's home institution publishes for that federation;
-the visited site can't register servers for other realms. `AuthenticatedEapPins`
-is the only type that carries pins, and it can only be made from a verified
-GeoCert or a realm record with a valid signature. `EnterpriseProfileBuilder`
+realm record that the federation registered for the user's realm in the map
+([realm-records.md](realm-records.md)); the visited site can't register servers
+for other realms. `AuthenticatedEapPins` is the only type that carries pins, and
+it can only be made from a verified GeoCert or a realm record the map proved. `EnterpriseProfileBuilder`
 is the only code that can read a password, and it only accepts such pins.
 
 **Cold start: onboarding** (`EnterpriseOnboarding`, `OnboardingSession`). When
 no saved answer covers the network, the app joins it with a public identity
 (`fetch@gecko.ch`, password `gecko`). The site's RADIUS server accepts it into a
-walled garden that only reaches the map and realm servers. Over that session
+walled garden that only reaches the map server. Over that session
 the app fetches the site's registration and the realm records of the user's
 accounts, verifies them, and leaves. Nothing secret is sent; an attacker can
 accept the public identity too, but can only withhold answers, in which case no
 password is sent.
 
 **Warm start.** With a saved answer that covers the network, no onboarding is
-needed; saved realm records are verified again before every use. This also
+needed; saved realm answers are verified again before every use. This also
 makes networks without onboarding support joinable, as long as the place was
 looked up recently over another connection.
 
@@ -147,7 +146,7 @@ recorded for the access point actually joined.
 | `ui/` | Compose screens; `VerificationViewModel` runs checks and lookups, `EnterpriseController` the enterprise flow |
 | `di/` | `AppModule`, wiring |
 
-Protobuf definitions for the map server and realm records are in
+Protobuf definitions for the map server, realm records included, are in
 `app/src/main/proto/`. The onboarding CA is `app/src/main/res/raw/gecko_onboarding_ca.der`.
 
 ## Sequence diagrams
@@ -254,14 +253,13 @@ sequenceDiagram
     participant SPR as Site RADIUS
     participant Home as Home RADIUS<br/>(uni-wipkingen.ch)
     participant Map as Map server
-    participant Realm as Realm-record server
 
     U->>App: Tap eduroam-lab
     App->>Store: Saved answer that covers this network?
     Store-->>App: None
 
     rect rgba(70, 130, 220, 0.12)
-    Note over App,Realm: Phase 1: onboarding with the public identity. Nothing secret is sent
+    Note over App,Map: Phase 1: onboarding with the public identity. Nothing secret is sent
     App->>OS: requestNetwork: SSID + BSSID, PEAP-MSCHAPv2, fetch@gecko.ch / gecko,<br/>onboarding CA, server name onboard.gecko.ch
     OS->>U: Approval dialog
     U->>OS: Allow
@@ -270,7 +268,7 @@ sequenceDiagram
     SPR-->>OS: PEAP TLS: certificate for onboard.gecko.ch
     OS->>SPR: Inner MSCHAPv2 with the public password
     SPR-->>AP: Access-Accept, VLAN 99, Session-Timeout 60
-    Note over AP: Walled garden: only the map and realm servers are reachable
+    Note over AP: Walled garden: only the map server is reachable
     OS-->>App: onAvailable(onboarding network)
 
     App->>Map: POST /v1/query?c, bound to the onboarding network
@@ -279,11 +277,11 @@ sequenceDiagram
     App->>Store: Saved accounts (identity and realm only)
     Store-->>App: pablo@uni-wipkingen.ch
     Note over App: Realm listed in aaa = local (pins from the GeoCert),<br/>otherwise a visitor of the site's federation (pins from a realm record)
-    App->>Realm: GET /v1/realm/eduroam-lab/uni-wipkingen.ch
-    Realm-->>App: SignedRealmRecord
-    Note over App: Verify: signature (pinned realm key), federation, realm, expiry.<br/>Gives the pins: EAP method, CA certificate, server names, outer identity
+    App->>Map: GET /v1/named/realm/uni-wipkingen.ch
+    Map-->>App: Realm records of every federation + proof + signed map head
+    Note over App: Verify: map head (pinned server key), proof, then the record of<br/>federation eduroam-lab: realm, validity. Gives the pins: EAP method,<br/>CA certificate, server names, outer identity
     App->>OS: Release the onboarding network
-    App->>Store: Save the realm record (signed bytes)
+    App->>Store: Save the realm answer (as received)
     end
 
     Note over App: Site conflict or invalid record: block with a warning. No fitting account:<br/>sign-in sheet. Several: ask once. One account with pins: proceed
@@ -326,12 +324,12 @@ sequenceDiagram
 
     U->>App: Tap eduroam-lab (or eduroam)
     App->>Store: Saved answer that covers this network?
-    Store-->>App: Saved certificates for the SSID + saved realm records
+    Store-->>App: Saved certificates for the SSID + saved realm answers
     Note over App: Compare advertised security with the saved certificates. Match accounts
     alt Local account
         Note over App: Pins from the saved site certificate
-    else Visitor with a saved realm record
-        Note over App: Verify the saved record again: signature, federation, realm, expiry
+    else Visitor with a saved realm answer
+        Note over App: Verify the saved answer again: map head, proof, federation, realm, expiry
     else Visitor without a saved record
         Note over App: Onboarding (cold start) where supported, otherwise the sign-in sheet
     end
@@ -364,7 +362,7 @@ sequenceDiagram
 | Operator | Whoever runs the network and registered it |
 | Federation | A roaming federation such as eduroam or govroam; one value of `federation` |
 | Realm | The part of a network access identifier after `@`, naming the user's home institution |
-| Realm record | Signed by the home institution: which servers a realm uses within one federation |
+| Realm record | Registered in the map by a federation's authority: which servers a realm uses within that federation |
 | Onboarding | The session with the public identity that fetches registrations and realm records before any password is sent |
 | Cold start / warm start | Without / with usable saved data at the place |
 | Pins | The CA certificate, server name, EAP method and outer identity a profile is restricted to |

@@ -68,31 +68,32 @@ with Android 10 (API 29) or later.
 
 The app has two build flavors that differ in the server addresses:
 
-| Flavor | Map server | Realm records | Extras |
-|---|---|---|---|
-| `emulator` | `10.0.2.2:1234` | `10.0.2.2:1235` | simulated demo networks in the list |
-| `device` | `192.168.137.1:1234` | `192.168.137.1:1235` | none (the lab network, see [lab/README.md](lab/README.md)) |
+| Flavor | Map server | Extras |
+|---|---|---|
+| `emulator` | `10.0.2.2:1234` | simulated demo networks in the list |
+| `device` | `192.168.137.1:1234` | none (the lab network, see [lab/README.md](lab/README.md)) |
 
 ```
 ./gradlew installDeviceDebug          # build and install on a connected device
 ./gradlew testDeviceDebugUnitTest     # unit tests
 ```
 
-The unit tests need no servers. A few live tests talk to the lab's map and
-realm servers and skip themselves when those aren't reachable. The geopki
+The unit tests need no servers. A few live tests talk to the lab's map server
+and skip themselves when it isn't reachable. The geopki
 port is checked against golden vectors generated with the Go code
 (`lab/golden/regen.sh`).
 
-Two keys are built into the app: the map server's key
-(`data/remote/PinnedServerKey.kt`) and the key that signs realm records
-(`enterprise/PinnedRealmKey.kt`). A different map server needs its key there.
+The map server's key is built into the app
+(`data/remote/PinnedServerKey.kt`). A different map server needs its key there.
 
 ### Map server
 
-GECKOGuard needs a geopki map server with two extensions developed for this
-thesis: generic GeoCert extensions with the `wifi` extension, and typed
-entries, which let a client fetch only the WiFi certificates of an area. Both
-are being upstreamed to [netsec-ethz/geopki](https://github.com/netsec-ethz/geopki).
+GECKOGuard needs a geopki map server with three extensions developed for this
+thesis: generic GeoCert extensions with the `wifi` extension; typed entries,
+which let a client fetch only the WiFi certificates of an area; and named
+records (map version 3), which hold the realm records of enterprise
+federations. They are being upstreamed to
+[netsec-ethz/geopki](https://github.com/netsec-ethz/geopki).
 How the testbed runs it is in [lab/README.md](lab/README.md#map-server).
 
 ## Documentation
@@ -100,6 +101,8 @@ How the testbed runs it is in [lab/README.md](lab/README.md#map-server).
 - [docs/architecture.md](docs/architecture.md): components, how a check runs,
   the code, and a glossary
 - [docs/geocert-wifi.md](docs/geocert-wifi.md): the GeoCert `wifi` extension
+- [docs/realm-records.md](docs/realm-records.md): realm records, who registers
+  them and how the app checks them
 - [lab/README.md](lab/README.md): the hardware testbed, bringing it up, the
   attack scenarios
 - [docs/troubleshooting.md](docs/troubleshooting.md): commands for when the lab
@@ -132,5 +135,5 @@ location can miss an attack. The map server only signs a new head when the map
 changes, so an old answer can be replayed.
 
 Shortcuts of the testbed: the map server stands in for a registration authority
-(there are no Geo CAs), and realm records come from a signed static endpoint
-(`lab/realm`) instead of from the map.
+(there are no Geo CAs), and the federation authorities that sign realm records
+are test keys in a file the map server reads at startup.
