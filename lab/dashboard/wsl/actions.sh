@@ -4,6 +4,7 @@
 #   actions.sh map-start | map-stop | map-log
 #   actions.sh radius-start <instance> | radius-stop <instance> | radius-log <instance>
 #   actions.sh radius-fix-clients | radius-test | postgres-start
+#   actions.sh realm-publish
 #
 # Commands that need root read the sudo password from the first line of stdin
 # and exit 3 with SUDO_FAILED if it is wrong. Nothing is stored.
@@ -116,6 +117,38 @@ postgres-start)
     sudo service postgresql start
     sleep 2
     listening 5432 && echo "PostgreSQL is up" || { echo "PostgreSQL still down"; exit 1; }
+    ;;
+realm-publish)
+    # Signs every realm spec of lab/realm/records with the authority accredited
+    # for its federation in $NAMED_AUTHORITIES (key: <id>.key next to it),
+    # submits the records to the map and releases them.
+    # (MAP_PORT and GEOPKI_ENVRC: to try it on a scratch stack)
+    port=${MAP_PORT:-1234}
+    cd "$GEOPKI" || { echo "no $GEOPKI"; exit 1; }
+    set -a; source "${GEOPKI_ENVRC:-.envrc}"; set +a
+    [ -f "${NAMED_AUTHORITIES:-}" ] || { echo "NAMED_AUTHORITIES missing in $GEOPKI/.envrc"; exit 1; }
+    listening "$port" || { echo "map server is not running"; exit 1; }
+    keys=$(dirname "$NAMED_AUTHORITIES")
+    bin=$(mktemp -d)/named-record
+    trap 'rm -rf "$(dirname "$bin")"' EXIT
+    go build -o "$bin" ./cmd/named-record || exit 1
+    records=()
+    for spec in "$REPO"/lab/realm/records/*/*.json; do
+        read -r fed realm days < <(python3 -c 'import json, sys; s = json.load(open(sys.argv[1])); print(s["federation"], s["realm"], s.get("valid_days", 365))' "$spec")
+        authority=$(python3 -c 'import json, sys; print(next((a["id"] for a in json.load(open(sys.argv[1])) if (a["scopes"].get("realm") or {}).get("federation") == sys.argv[2]), ""))' "$NAMED_AUTHORITIES" "$fed")
+        if [ -z "$authority" ]; then echo "$realm ($fed): no authority for $fed in $NAMED_AUTHORITIES, skipped"; continue; fi
+        if [ ! -f "$keys/$authority.key" ]; then echo "$realm ($fed): no key $keys/$authority.key, skipped"; continue; fi
+        payload="$keys/$realm.$fed.payload.json"; record="$keys/$realm.$fed.record.json"
+        python3 "$REPO/lab/realm/named-payload.py" "$spec" > "$payload" || exit 1
+        "$bin" sign -key "$keys/$authority.key" -authority "$authority" -type realm -name "$realm" \
+            -payload "$payload" -days "$days" > "$record" || exit 1
+        echo "$realm ($fed): signed by $authority for $days days"
+        records+=("$record")
+    done
+    [ ${#records[@]} -gt 0 ] || { echo "nothing to publish"; exit 1; }
+    "$bin" submit -address "http://127.0.0.1:$port" "${records[@]}" || exit 1
+    curl -sf -X POST "http://127.0.0.1:$port/v1/release?key=$CERT_INSERT_KEY" >/dev/null || { echo "release failed"; exit 1; }
+    echo "released: the map serves the new records"
     ;;
 *)
     echo "unknown command '$cmd'"; exit 2

@@ -9,8 +9,8 @@
                adapter as the home network (private). Then 'ips'.
     ips        Lab addresses on the lab adapter: .1 (ICS), .10 genuine portal,
                .20 attacker portal (the portal ones with SkipAsSource).
-    firewall   The inbound rules for map server, portal, RADIUS and realm
-               server, from 192.168.137.0/24 only.
+    firewall   The inbound rules for map server, portal and RADIUS, from
+               192.168.137.0/24 only.
 #>
 param(
   # comma-separated, since powershell -File passes it as one string
@@ -58,8 +58,7 @@ function Set-FirewallRules {
   $rules = @(
     @{ n = 'GeoPKI 1234'; p = 'TCP'; port = '1234'; local = 'Any' },
     @{ n = 'GECKO portal 80/443'; p = 'TCP'; port = '80,443'; local = '192.168.137.10,192.168.137.20' },
-    @{ n = 'GECKO eduroam RADIUS relay'; p = 'UDP'; port = '1812,1814,1816,1818'; local = 'Any' },
-    @{ n = 'GECKO eduroam realm server'; p = 'TCP'; port = '1235'; local = 'Any' })
+    @{ n = 'GECKO eduroam RADIUS relay'; p = 'UDP'; port = '1812,1814,1816,1818'; local = 'Any' })
   foreach ($r in $rules) {
     $existing = Get-NetFirewallRule -DisplayName $r.n -ErrorAction SilentlyContinue
     if ($existing) {

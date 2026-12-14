@@ -134,7 +134,9 @@ def main():
     procs = list(processes())
 
     # go run leaves a parent `go run ./cmd/geopki-server ...` and the built binary; report the binary.
-    servers = [p for p in procs if os.path.basename(p["argv"][0]) == "geopki-server"]
+    # Only the lab's map (port 1234): the scratch stack of lab/golden/stack.sh runs on 1236.
+    servers = [p for p in procs if os.path.basename(p["argv"][0]) == "geopki-server"
+               and (flag(p["argv"], "port") or "1234") == "1234"]
     map_servers = []
     for p in servers:
         cwd = None

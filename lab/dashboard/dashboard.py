@@ -53,7 +53,7 @@ RADIUS_PORT = {"legit": 1812, "attacker-b1": 1814, "attacker-b2": 1816, "attacke
 # :1234 portproxy are both unnecessary (docs/eduroam-decisions.md, D4).
 RADIUS_SOURCE = ROUTER_A["wan"]            # 192.168.137.50, what FreeRADIUS sees in mirrored mode
 MIRRORED_CLIENT_RANGE = "192.168.137.0/24"  # the clients.conf range that covers it
-FIREWALL_RULES = ["GeoPKI 1234", "GECKO portal 80/443", "GECKO eduroam RADIUS relay", "GECKO eduroam realm server"]
+FIREWALL_RULES = ["GeoPKI 1234", "GECKO portal 80/443", "GECKO eduroam RADIUS relay"]
 APP_ID = "com.thesis.geckowifi"
 # Last three octets of the BSSIDs (README: 94:.. Wipkingen Airport Free, 96:.. eduroam-lab)
 AP_BY_SUFFIX = {"97:c2:3a": "routerA", "97:c2:47": "routerB"}
@@ -368,18 +368,48 @@ def probe_tablet():
     return d
 
 
-def probe_realm_records():
-    out = []
+def named_records_in(body):
+    """The named records in a NamedResponse. They are stored as the JSON their
+    authority signed, so they can be read without decoding the protobuf (the
+    app checks the proof; this is only what the map serves)."""
+    text = body.decode("latin-1")
+    decoder = json.JSONDecoder()
+    records, i = [], 0
+    while (i := text.find('{"version":', i)) >= 0:
+        try:
+            obj, end = decoder.raw_decode(text, i)
+        except ValueError:
+            i += 1
+            continue
+        if isinstance(obj, dict) and "payload" in obj and "authority" in obj:
+            records.append(obj)
+            i = end
+        else:
+            i += 1
+    return records
+
+
+def probe_realm_records(map_host):
+    """The realm specs of lab/realm/records, and the realm records the map serves
+    for each realm (GET /v1/named/realm/<realm>, map version 3)."""
+    specs = []
     for spec in sorted((REPO / "lab" / "realm" / "records").glob("*/*.json")):
         try:
             s = json.loads(spec.read_text(encoding="utf-8"))
         except Exception:
             continue
-        signed = REPO / "lab-secrets" / "realm" / "signed" / s["federation"] / (s["realm"] + ".bin")
-        issued = signed.stat().st_mtime if signed.exists() else None
-        out.append({"federation": s["federation"], "realm": s["realm"], "signed": signed.exists(),
-                    "expires": issued + s.get("valid_days", 0) * 86400 if issued else None})
-    return out
+        specs.append({"federation": s["federation"], "realm": s["realm"]})
+    served = {}
+    for realm in sorted({s["realm"] for s in specs}):
+        url = f"http://{map_host}:1234/v1/named/realm/{urllib.parse.quote(realm)}"
+        try:
+            with urllib.request.urlopen(url, timeout=5) as resp:
+                served[realm] = {"status": resp.status, "records": named_records_in(resp.read())}
+        except urllib.error.HTTPError as e:
+            served[realm] = {"status": e.code, "records": []}
+        except Exception as e:
+            served[realm] = {"status": None, "records": [], "error": f"{type(e).__name__}: {e}"}
+    return {"specs": specs, "served": served}
 
 
 def collect():
@@ -398,12 +428,11 @@ def collect():
     jobs = {
         "laptop": probe_laptop, "netstat": probe_netstat, "portproxy": probe_portproxy, "firewall": probe_firewall,
         "wsl": probe_wsl, "routerA": lambda: probe_router(ROUTER_A["ssh"]), "routerB": lambda: probe_router(ROUTER_B["ssh"]),
-        "tablet": probe_tablet, "realm_records": probe_realm_records,
+        "tablet": probe_tablet, "realm_records": lambda: probe_realm_records(map_probe_host),
         "ping_a": lambda: ping(ROUTER_A["wan"]),
         "internet": lambda: tcp_open("1.1.1.1", 443, 3),
         "dns": lambda: bool(socket.getaddrinfo("example.com", 443)),
         "http_map": lambda: http_status(f"http://{map_probe_host}:1234/"),
-        "http_realm": lambda: http_status_retry(f"http://{LAPTOP_IP}:1235/v1/realm/eduroam-lab/uni-wipkingen.ch"),
         "portal_tcp": lambda: {f"{ip}:{p}": tcp_open(ip, p, 1.5) for ip in (GENUINE_IP, ATTACKER_IP) for p in (80, 443)},
     }
     raw = {}
@@ -524,7 +553,7 @@ def evaluate(raw, state):
         apipa = any(a.startswith("169.254.") for a in lab_ips)
         r.check("lab_ip", "Laptop", f"Laptop address {LAPTOP_IP}", "fail",
                 f"{LAPTOP_IP} is missing on {LAB_ADAPTER}" + (" (it fell back to 169.254.x.x)" if apipa else "")
-                + ". Routers, map server, relay and realm server all depend on it.",
+                + ". Routers, map server and relay all depend on it.",
                 actions=[ADMIN("ips", "Re-add lab addresses"), ADMIN("ics", "Reset internet sharing")], needs=["lab_link"])
     else:
         r.check("lab_ip", "Laptop", f"Laptop address {LAPTOP_IP}", "ok", f"Present on {LAB_ADAPTER}.")
@@ -751,43 +780,50 @@ def evaluate(raw, state):
                     actions=[act("relay.restart", "Restart", "secondary"), act("relay.stop", "Stop", "destructive")])
     r.services.append({"id": "relay", "name": "RADIUS relay", "where": "Windows", "check": "relay", "log": "relay"})
 
+    # Realm records: visitors' home servers, served by the map (named records,
+    # map version 3) since 2026-12-14. Before, a separate realm server on :1235.
+    rr = raw.get("realm_records") or {}
+    map_up = (r.checks.get("map_server") or {}).get("status") == "ok"
+    publish = [act("realm.publish", "Sign and publish", "primary")]
+    for spec in rr.get("specs") or []:
+        fed, realm = spec["federation"], spec["realm"]
+        cid, title = f"realm_rec_{fed}", f"Realm record {fed}/{realm}"
+        ans = (rr.get("served") or {}).get(realm) or {}
+        mine = [x for x in ans.get("records") or [] if (x.get("payload") or {}).get("federation") == fed]
+        if not map_up and ans.get("status") != 200:
+            r.check(cid, "WSL", title, "unknown", "The map server is down.", needs=["map_server"])
+        elif ans.get("status") == 404:
+            r.check(cid, "WSL", title, "fail",
+                    "The map server doesn't serve named records: it needs map version 3 (geopki branch named-records).",
+                    actions=[act("map.restart", "Restart with .envrc", "primary")], needs=["map_server"])
+        elif ans.get("status") != 200:
+            r.check(cid, "WSL", title, "fail",
+                    f"GET /v1/named/realm/{realm} " + (f"returns {ans['status']}" if ans.get("status") else f"got no answer ({ans.get('error', '?')})") + ".",
+                    needs=["map_server"])
+        elif not mine:
+            others = sorted({(x.get("payload") or {}).get("federation", "?") for x in ans.get("records") or []})
+            r.check(cid, "WSL", title, "fail",
+                    f"Not in the map: visitors from {realm} get no pins at {fed} sites"
+                    + (f" (the map has {realm} only in {', '.join(others)})" if others else "") + ".",
+                    actions=publish, needs=["map_server"])
+        else:
+            until = min(parse_time(x.get("not_valid_after")) or 0 for x in mine)
+            left = until - r.now
+            who = ", ".join(sorted({x.get("authority", "?") for x in mine}))
+            when = datetime.fromtimestamp(until, timezone.utc).strftime("%Y-%m-%d")
+            if left < 30 * 86400:
+                r.check(cid, "WSL", title, "fail" if left < 0 else "warn",
+                        ("Expired" if left < 0 else f"Expires in {ago(left)}") + f" ({when}, signed by {who}): sign it again.",
+                        actions=publish, needs=["map_server"])
+            else:
+                r.check(cid, "WSL", title, "ok", f"In the map, signed by {who}, valid until {when}.", needs=["map_server"])
+
+    # the old realm server (lab/realm serve, :1235) is no longer used
     realm = procs_where(lambda n, c: (n == "realm.exe" and " serve" in c) or (n == "go.exe" and "run . serve" in c))
-    hr = raw.get("http_realm")
-    # One unanswered check (already retried once in collect) is usually a link drop on
-    # the USB adapter, not the server: only report it after two refreshes in a row.
-    realm_misses = state.streak("realm_http", bool(realm) and hr is None)
-    recent_drop = [t for t in drops if A.get("uptime", 0) - t < 120]
-    if not realm:
-        r.check("realm", "Laptop", "Realm server (:1235)", "fail", "Not running: visitors' realm records can't be fetched.",
-                actions=[act("realm.start", "Start realm server", "primary")], needs=["lab_ip"])
-    elif hr == 200:
-        r.check("realm", "Laptop", "Realm server (:1235)", "ok", "Serves eduroam-lab/uni-wipkingen.ch.",
+    if realm:
+        r.check("realm", "Laptop", "Old realm server (:1235)", "warn",
+                "Still running, but the app now gets realm records from the map. Stop it.",
                 actions=[act("realm.stop", "Stop", "destructive")])
-    elif hr is None and realm_misses < 2:
-        r.check("realm", "Laptop", "Realm server (:1235)", "ok",
-                "Running; the last check got no answer"
-                + (f" (the cable to Router A dropped {ago(A['uptime'] - recent_drop[-1])} ago)" if recent_drop else "")
-                + ". Retrying on the next refresh.",
-                actions=[act("realm.stop", "Stop", "destructive")])
-    elif hr is None and recent_drop:
-        r.check("realm", "Laptop", "Realm server (:1235)", "warn",
-                f"Running, but no answer on {LAPTOP_IP}:1235 for {realm_misses} checks. The cable to Router A dropped "
-                f"{ago(A['uptime'] - recent_drop[-1])} ago: while it is down, Windows takes .1 out of use. "
-                "It should answer again once the link is back.",
-                actions=[act("realm.restart", "Restart", "secondary")], needs=["lab_link_stable"])
-    else:
-        r.check("realm", "Laptop", "Realm server (:1235)", "fail" if hr is None else "warn",
-                "Running, but " + ("doesn't answer on 192.168.137.1:1235 (still compiling, or started before .1 existed)" if hr is None
-                                   else f"eduroam-lab/uni-wipkingen.ch returns {hr}") + ".",
-                actions=[act("realm.restart", "Restart", "primary")], needs=["lab_ip"])
-    r.services.append({"id": "realm", "name": "Realm server", "where": "Windows", "check": "realm", "log": "realm"})
-    for rec in raw.get("realm_records") or []:
-        left = (rec["expires"] - r.now) if rec.get("expires") else None
-        if not rec["signed"]:
-            r.check(f"realm_rec_{rec['federation']}", "Laptop", f"Realm record {rec['federation']}/{rec['realm']}", "warn", "Not signed yet (go run . sign).")
-        elif left is not None and left < 30 * 86400:
-            r.check(f"realm_rec_{rec['federation']}", "Laptop", f"Realm record {rec['federation']}/{rec['realm']}",
-                    "fail" if left < 0 else "warn", ("Expired" if left < 0 else f"Expires in {ago(left)}") + ": re-sign it (docs/eduroam-demo.md, step 5).")
 
     # portals: one slot per address. The genuine slot (.10) is Router A's Wipkingen Airport Free portal,
     # genuine.json or one of its scenario variants; the attacker slot (.20) is Router B's.
@@ -857,8 +893,10 @@ def evaluate(raw, state):
         r.check(f"router_{key}_map", label, f"{label} reaches the map server", "ok" if mrc in (0, 8) else "fail",
                 "http://192.168.137.1:1234 answers." if mrc in (0, 8) else f"No answer (wget {mrc}).", needs=[reach, "map_reach"])
         rrc = R.get("realm_rc")
-        r.check(f"router_{key}_realm", label, f"{label} reaches the realm server", "ok" if rrc in (0, 8) else "fail",
-                "http://192.168.137.1:1235 answers." if rrc in (0, 8) else f"No answer (wget {rrc}).", needs=[reach, "realm"])
+        r.check(f"router_{key}_realm", label, f"{label} gets realm records from the map", "ok" if rrc == 0 else "fail",
+                "GET /v1/named/realm/uni-wipkingen.ch answers." if rrc == 0 else
+                ("The map answers with an error: it doesn't serve named records." if rrc == 8 else f"No answer (wget {rrc})."),
+                needs=[f"router_{key}_map"])
         wan = (R.get("wan") or "").split("/")[0]
         r.addr(label, "WAN address", cfg["wan"], wan)
         r.addr(label, "Default gateway", cfg["gateway"], R.get("gateway"))
@@ -1026,7 +1064,7 @@ def build_status(raw, state):
         link("l_a", "Laptop", "Router A", f"cable, {LAB_ADAPTER}", ["lab_link", "lab_ip", "router_a_reach", "lab_link_stable"]),
         link("l_a_inet", "Router A", "Internet", "laptop internet sharing", ["router_a_reach", "router_a_internet"]),
         link("l_a_map", "Router A", "Map server", f"{LAPTOP_IP}:1234", ["router_a_reach", "router_a_map"]),
-        link("l_a_realm", "Router A", "Realm server", f"{LAPTOP_IP}:1235", ["router_a_reach", "router_a_realm"]),
+        link("l_a_realm", "Router A", "Realm records", f"{LAPTOP_IP}:1234/v1/named", ["router_a_reach", "router_a_realm"]),
         link("l_a_radius", "Router A", "FreeRADIUS", "relay, then WSL", ["router_a_reach", "relay", "radius_clients", "radius_legit", "router_a_radius"]),
         link("l_b", "Router A", "Router B", "cable, A's LAN", ["router_b_reach", "ab_link_stable"]),
         link("l_b_inet", "Router B", "Internet", "through A", ["router_b_reach", "router_b_internet"]),
@@ -1046,7 +1084,8 @@ def build_status(raw, state):
     nodes = {
         "internet": {"status": node(["uplink"]), "sub": up.get("ssid") or ""},
         "laptop": {"status": node(["lab_link", "lab_ip", "portal_ips", "relay", "realm", "portproxy", "firewall", "ics"]), "sub": LAPTOP_IP},
-        "wsl": {"status": node(["wsl", "map_server", "trillian", "postgres", "radius_legit", "radius_clients"]), "sub": wsl_ip or ""},
+        "wsl": {"status": node(["wsl", "map_server", "trillian", "postgres", "radius_legit", "radius_clients"]
+                               + [i for i in r.checks if i.startswith("realm_rec_")]), "sub": wsl_ip or ""},
         "routerA": {"status": node(["router_a_reach", "router_a_internet", "router_a_map", "router_a_opennds", "router_a_eduroam", "router_a_radius"]),
                     "sub": ROUTER_A["wan"]},
         "routerB": {"status": node(["router_b_reach", "router_b_internet", "router_b_map", "router_b_opennds"]), "sub": ROUTER_B["wan"]},
@@ -1284,20 +1323,6 @@ def stop_relay(quiet=False):
                 raise RuntimeError(f"{LAPTOP_IP}:{port} is held by {name} (pid {owner}), not by a relay: stop that first.")
             pids.add(owner)
     return kill(sorted(pids)) if pids else ("" if quiet else "relay was not running")
-
-
-def start_realm():
-    go = find_go()
-    if not go:
-        raise RuntimeError("go not found on Windows")
-    stop_realm(quiet=True)
-    p, log = spawn("realm", [go, "run", ".", "serve", "-addr", f"{LAPTOP_IP}:1235", "-dir", r"..\..\lab-secrets\realm\signed"],
-                   REPO / "lab" / "realm")
-    if not wait_for(lambda: tcp_open(LAPTOP_IP, 1235, 1) or p.poll() is not None, 60):
-        raise RuntimeError("realm server not listening after 60 s:\n" + (tail_file(log, 15) or ""))
-    if p.poll() is not None:
-        raise RuntimeError("realm server exited:\n" + (tail_file(log, 15) or ""))
-    return f"realm server listening on {LAPTOP_IP}:1235"
 
 
 def stop_realm(quiet=False):
@@ -1586,8 +1611,11 @@ def start_lab(job):
         step(wsl_action("radius-start", "legit", sudo=True))
     if c.get("relay", {}).get("status") in ("fail", "blocked"):
         step(start_relay())
-    if c.get("realm", {}).get("status") in ("fail", "warn", "blocked"):
-        step(start_realm())
+    if c.get("realm", {}).get("status") == "warn":
+        step(stop_realm())
+    if any(k.startswith("realm_rec_") and v.get("status") in ("fail", "warn") and any(a["action"] == "realm.publish" for a in v.get("actions") or [])
+           for k, v in c.items()):
+        step(wsl_action("realm-publish", timeout=300))
     if c.get("portal_genuine", {}).get("status") in ("warn", "fail", "blocked"):
         try:
             step(start_portal("genuine"))
@@ -1615,9 +1643,8 @@ ACTIONS = {
     "relay.start": (lambda a: start_relay(), False, None, "Start relay"),
     "relay.restart": (lambda a: start_relay(), False, None, "Restart relay"),
     "relay.stop": (lambda a: stop_relay(), False, None, "Stop relay"),
-    "realm.start": (lambda a: start_realm(), False, None, "Start realm server"),
-    "realm.restart": (lambda a: start_realm(), False, None, "Restart realm server"),
-    "realm.stop": (lambda a: stop_realm(), False, None, "Stop realm server"),
+    "realm.publish": (lambda a: wsl_action("realm-publish", timeout=300), False, None, "Sign and publish realm records"),
+    "realm.stop": (lambda a: stop_realm(), False, None, "Stop the old realm server"),
     "portal.start": (lambda a: start_portal(a), False, "portal", "Start portal"),
     "portal.stop": (lambda a: stop_portal(a), False, "portal", "Stop portal"),
     "docker.start": (lambda a: (subprocess.Popen([r"C:\Program Files\Docker\Docker\Docker Desktop.exe"], creationflags=NEW_GROUP | BREAKAWAY)
