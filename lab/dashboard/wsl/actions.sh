@@ -43,7 +43,8 @@ map-start)
     for attempt in 1 2; do
         echo "--- $(date '+%F %T') started by the dashboard" >> server.log
         setsid nohup go run ./cmd/geopki-server --address=0.0.0.0 --port=1234 \
-            --trillian-address=127.0.0.1:8090 --clog-id="$CLOG_ID" >> server.log 2>&1 < /dev/null &
+            --trillian-address=127.0.0.1:8090 --clog-id="$CLOG_ID" \
+            ${NAMED_AUTHORITIES:+--authorities="$NAMED_AUTHORITIES"} >> server.log 2>&1 < /dev/null &
         for i in $(seq 1 90); do
             sleep 1
             if listening 1234; then echo "map server listening after ${i}s (tree $CLOG_ID)"; exit 0; fi
