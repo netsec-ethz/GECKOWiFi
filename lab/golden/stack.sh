@@ -15,6 +15,7 @@
 #   with its own keys, on port 1236. The demo server on 1234 and the realm
 #   server on 1235 (lab/realm) keep running.
 # - state (keys, tree id, logs) in ~/Thesis/geopki-scratch, removed by `down`.
+# - NAMED_AUTHORITIES: optional authorities file for named records (--authorities).
 set -euo pipefail
 export PATH="$PATH:/usr/local/go/bin"
 
@@ -48,6 +49,8 @@ up() {
     done
     psql_exp < "$GEOPKI/database/tables/certificates.sql"
     psql_exp < "$GEOPKI/database/tables/nodes.sql"
+    # named records (map version 3), if this geopki has them
+    [ -f "$GEOPKI/database/tables/named_records.sql" ] && psql_exp < "$GEOPKI/database/tables/named_records.sql"
 
     echo "== Trillian tree"
     local tree
@@ -69,7 +72,8 @@ EOF
         cd "$STATE"  # the server's working directory: nothing lands in the geopki checkout
         set -a; . ./env; set +a
         nohup ./geopki-server --address=0.0.0.0 --port=$PORT \
-            --trillian-address=$TRILLIAN_ADMIN --clog-id="$CLOG_ID" > server.log 2>&1 &
+            --trillian-address=$TRILLIAN_ADMIN --clog-id="$CLOG_ID" \
+            ${NAMED_AUTHORITIES:+--authorities="$NAMED_AUTHORITIES"} > server.log 2>&1 &
         echo $! > server.pid
     )
     for _ in $(seq 60); do
