@@ -4,7 +4,16 @@ import com.thesis.geckowifi.data.local.InMemoryHistoryStore
 import com.thesis.geckowifi.data.local.InMemoryRegistrationCache
 import com.thesis.geckowifi.data.local.InMemoryTrustPreferenceStore
 import com.thesis.geckowifi.data.local.InMemoryVerdictStore
+import androidx.lifecycle.viewModelScope
 import com.thesis.geckowifi.data.model.VerificationState
+import com.thesis.geckowifi.enterprise.EnterpriseOnboarding
+import com.thesis.geckowifi.enterprise.InMemoryAccountStore
+import com.thesis.geckowifi.sim.enterprise.EnterpriseLog
+import com.thesis.geckowifi.sim.enterprise.GenuinePins
+import com.thesis.geckowifi.sim.enterprise.SimOnboardingTransport
+import com.thesis.geckowifi.sim.enterprise.SimRadius
+import com.thesis.geckowifi.sim.enterprise.SimSupplicant
+import com.thesis.geckowifi.verification.VerificationEngine
 import com.thesis.geckowifi.discovery.RedirectProbeSource
 import com.thesis.geckowifi.network.ScannedNetwork
 import com.thesis.geckowifi.sim.clock.MutableClock
@@ -31,6 +40,7 @@ import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExecutorCoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.newSingleThreadContext
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.resetMain
@@ -55,11 +65,14 @@ import java.time.Instant
 class SimWorld(
     /** A phone with mobile data; false = the WiFi-only lab tablet. */
     val mobileData: Boolean = true,
-    start: Instant = Instant.parse("2026-12-15T12:00:00Z")
+    start: Instant = Instant.parse("2026-12-15T12:00:00Z"),
+    /** The Android API level the enterprise flow assumes (on the JVM `Build.VERSION.SDK_INT` is 0). */
+    val sdkInt: Int = 36
 ) : Closeable {
 
     private val closeables = ArrayList<Closeable>()
-    private fun <T : Closeable> owned(c: T): T = c.also { closeables += it }
+    /** Closed with the world. */
+    fun <T : Closeable> owned(c: T): T = c.also { closeables += it }
 
     val clock = MutableClock(start)
     val net = VirtualNetwork()
@@ -77,7 +90,7 @@ class SimWorld(
 
     /** For the invariants: the routes that are never the network under test. */
     val invariantContext: Invariants.Context
-        get() = Invariants.Context(setOfNotNull(cellular?.name, defaultRoute.name), MAP_HOST)
+        get() = Invariants.Context(setOfNotNull(cellular?.name, defaultRoute.name), MAP_HOST, { GenuinePins.of(map) }, map.endpoint.name)
     val location = SimLocation(clock)
 
     /** The app's view of the map server: by name, unbound clients over [defaultRoute]. */
@@ -95,6 +108,33 @@ class SimWorld(
 
     fun accessPoint(ssid: String, bssid: String, policy: RoutePolicy, capabilities: String = "[ESS]"): SimAccessPoint =
         wifi.add(SimAccessPoint(ssid, bssid, net, policy, capabilities))
+
+    // ---- enterprise: the supplicant, onboarding sessions and the user's accounts ----
+
+    val enterpriseLog = EnterpriseLog()
+    val supplicant = SimSupplicant(wifi, clock, enterpriseLog)
+    val onboardingTransport = SimOnboardingTransport(wifi, net, clock, enterpriseLog)
+    val accounts = InMemoryAccountStore()
+
+    /** An enterprise access point: [radius] answers 802.1X; after login the client gets [afterLogin]. */
+    fun enterpriseAccessPoint(
+        ssid: String, bssid: String, radius: SimRadius,
+        capabilities: String = WPA2_ENTERPRISE, afterLogin: RoutePolicy = RoutePolicy.INTERNET
+    ): SimAccessPoint = wifi.add(SimAccessPoint(ssid, bssid, net, afterLogin, capabilities, radius = radius))
+
+    private fun enterpriseOnboarding() = EnterpriseOnboarding(
+        transport = onboardingTransport,
+        engineFor = { route ->
+            VerificationEngine(mapServer.lookupClient(route, fallbackToDefault = false), CertProbe(),
+                DecisionCache(clock = clock::millis), GeoQueryEncoder(), clock::instant)
+        },
+        realmClientFor = { route -> mapServer.realmClient(route) },
+        installer = supplicant,
+        association = supplicant,
+        serverKey = mapServer.publicKey,
+        clock = clock::instant,
+        sdkInt = sdkInt
+    )
 
     // ---- the app ----
 
@@ -120,6 +160,9 @@ class SimWorld(
                 geoQueryEncoder = GeoQueryEncoder(),
                 historyStore = history,
                 trustPreferences = InMemoryTrustPreferenceStore(),
+                enterpriseOnboarding = enterpriseOnboarding(),
+                accountStore = accounts,
+                profileInstaller = supplicant,
                 hopSource = RedirectProbeSource(clock = clock::millis),
                 verdictStore = verdicts,
                 registrationCache = registrationCache,
@@ -139,7 +182,9 @@ class SimWorld(
         val until = System.currentTimeMillis() + timeoutMs
         var idleReads = 0
         while (idleReads < 2) {
-            val busy = onMain { app.isRefreshing || app.activeCheck != null }
+            // Also background work such as realm-record fetches after a lookup.
+            val busy = onMain { app.isRefreshing || app.activeCheck != null ||
+                app.viewModelScope.coroutineContext[Job]!!.children.any { it.isActive } }
             idleReads = if (busy) 0 else idleReads + 1
             check(System.currentTimeMillis() < until) { "the app is still busy after $timeoutMs ms" }
             if (busy) Thread.sleep(10)
@@ -148,7 +193,7 @@ class SimWorld(
 
     // ---- user actions and world events: one recorded episode each ----
 
-    val recorder = Recorder()
+    val recorder = Recorder(enterpriseLog)
 
     /** Runs [action] as one episode of the recording, then waits for the app to be idle. */
     fun <T> episode(name: String, action: () -> T): T {
@@ -180,6 +225,25 @@ class SimWorld(
         } ?: error("$ssid${bssid?.let { " ($it)" } ?: ""} isn't in the app's list: ${onMain { app.scannedNetworks.map { it.ssid } }}")
         onMain { app.startCheck(network) }
     }.let { recorder.episodes.last().checks.lastOrNull() }
+
+    /** The user adds an enterprise account in Settings. */
+    fun addsAccount(identity: String, password: String) =
+        episode("adds account $identity") { onMain { app.enterprise!!.addAccount(identity, password) } }
+
+    /** The user fills in the sign-in sheet the app showed. */
+    fun signsIn(identity: String, password: String) = episode("signs in as $identity") {
+        onMain { app.enterprise!!.submitSignIn(identity, password) }
+    }
+
+    /** The user picks [identity] in the account chooser the app showed. */
+    fun choosesAccount(identity: String) = episode("chooses $identity") {
+        onMain {
+            val enterprise = app.enterprise!!
+            val id = enterprise.choice?.options?.firstOrNull { it.match.account.identity == identity }?.match?.account?.id
+                ?: error("no chooser with $identity open")
+            enterprise.choose(id)
+        }
+    }
 
     fun disconnects() = episode("disconnects") { onMain { app.disconnect() } }
 
@@ -230,6 +294,9 @@ class SimWorld(
     companion object {
         const val MAP_HOST = "map.gecko.test"
         const val MAP_URL = "http://$MAP_HOST:1234"
+        const val WPA2_ENTERPRISE = "[RSN-EAP/SHA1-CCMP][ESS]"
+        const val WPA3_ENTERPRISE = "[RSN-EAP/SHA256-CCMP][MFPR][MFPC][ESS]"
+        const val WPA3_TRANSITION = "[RSN-EAP/SHA1+EAP/SHA256-CCMP][MFPC][ESS]"
 
         /**
          * A portal network before login, as openNDS does it: the map server and

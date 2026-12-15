@@ -4,6 +4,15 @@ import com.thesis.geckowifi.data.model.VerificationResult
 import com.thesis.geckowifi.data.model.VerificationState
 import com.thesis.geckowifi.discovery.HopSource
 import com.thesis.geckowifi.discovery.ObservedHop
+import com.thesis.geckowifi.enterprise.EapMethod
+import com.thesis.geckowifi.enterprise.EapSecurity
+import com.thesis.geckowifi.enterprise.Phase2
+import com.thesis.geckowifi.enterprise.PinSource
+import com.thesis.geckowifi.enterprise.ProfilePlan
+import com.thesis.geckowifi.sim.enterprise.EnterpriseLog
+import com.thesis.geckowifi.sim.enterprise.GenuinePins
+import com.thesis.geckowifi.sim.enterprise.ServerChain
+import com.thesis.geckowifi.sim.pki.TestPki
 import com.thesis.geckowifi.sim.map.MapBehaviour
 import com.thesis.geckowifi.sim.map.SimMapServer
 import com.thesis.geckowifi.sim.net.Decision
@@ -22,11 +31,32 @@ import org.junit.Test
  */
 class InvariantsTest {
 
-    private val context = Invariants.Context(setOf("cellular"), "map.gecko.test")
+    private val homeCa = TestPki.ca("Home CA")
+    private val rogueCa = TestPki.ca("Rogue CA")
+    private val homeServer = ServerChain("radius.homeuni.test", listOf(TestPki.server("radius.homeuni.test", issuer = homeCa).certificate))
+    private val rogueServer = ServerChain("radius.homeuni.test", listOf(TestPki.server("radius.homeuni.test", issuer = rogueCa).certificate))
+    private val genuine = GenuinePins("homeuni.test", null, listOf(homeCa.certificate), setOf("radius.homeuni.test"), from = "registration site")
+    private val context = Invariants.Context(setOf("cellular"), "map.gecko.test", genuinePins = { listOf(genuine) })
     private val portal = Endpoint("portal") { 0 }
 
     @Test fun `a clean recording passes`() =
         assertEquals(emptyList<Invariants.Violation>(), violations(episode(check(VerificationState.VERIFIED), traffic = listOf(wifi("login.test")))))
+
+    @Test fun `a password to the pinned genuine server passes`() =
+        assertEquals(emptyList<Invariants.Violation>(), violations(episode(check(VerificationState.VERIFIED), traffic = listOf(wifi("login.test")),
+            enterprise = listOf(installed(homeCa.certificate), sent(homeServer)))))
+
+    @Test fun `1 - a password handed over with pins the map doesn't vouch for is caught`() = assertBroken("1",
+        episode(check(VerificationState.VERIFIED), traffic = listOf(wifi("login.test")), enterprise = listOf(installed(rogueCa.certificate))))
+
+    @Test fun `2 - a password sent to a server outside the genuine pins is caught`() = assertBroken("2",
+        episode(check(VerificationState.VERIFIED), traffic = listOf(wifi("login.test")), enterprise = listOf(sent(rogueServer))))
+
+    @Test fun `3 - a password handed over during onboarding is caught`() = assertBroken("3",
+        episode(check(VerificationState.VERIFIED), traffic = listOf(wifi("login.test")), enterprise = listOf(installed(homeCa.certificate, openSessions = 1))))
+
+    @Test fun `3 - an onboarding session reaching beyond the map server is caught`() = assertBroken("3",
+        episode(check(VerificationState.VERIFIED), traffic = listOf(wifi("login.test"), conn("onboarding:Uni/aa#0", "evil.test"))))
 
     @Test fun `4 - a probe over mobile data is caught`() = assertBroken("4",
         episode(check(VerificationState.VERIFIED), traffic = listOf(wifi("login.test"), conn("cellular", "login.test"))))
@@ -91,15 +121,24 @@ class InvariantsTest {
         traffic: List<VirtualNetwork.Connection> = emptyList(),
         served: List<MapBehaviour> = emptyList(),
         warning: Boolean = false,
-        saved: Recorder.Saved? = null
+        saved: Recorder.Saved? = null,
+        enterprise: List<EnterpriseLog.Event> = emptyList()
     ): (Recorder) -> Unit = { recorder ->
         recorder.episodes += Recorder.Episode(
             index = 0, name = "taps Net", at = NOW, checks = listOf(check), traffic = traffic,
             mapAnswers = served.map { SimMapServer.Served(SimMapServer.Api.QUERY, "/v1/query?c", it, 0) },
             joins = emptyList(),
-            after = Recorder.AppState(check, if (warning) check.id else null, null, LookupStatus.OK, saved, null, emptyList())
+            after = Recorder.AppState(check, if (warning) check.id else null, null, LookupStatus.OK, saved, null, emptyList()),
+            enterprise = enterprise
         )
     }
+
+    private fun installed(ca: java.security.cert.X509Certificate, openSessions: Int = 0) = EnterpriseLog.Installed(0, ProfilePlan(
+        ssid = "Uni", security = setOf(EapSecurity.WPA2), realm = "homeuni.test", method = EapMethod.PEAP, phase2 = Phase2.MSCHAPV2,
+        identity = "me@homeuni.test", outerIdentity = "anonymous@homeuni.test", caCertificates = listOf(ca),
+        serverNames = listOf("radius.homeuni.test"), source = PinSource.SiteCertificate("site")), openSessions)
+
+    private fun sent(server: ServerChain) = EnterpriseLog.PasswordSent(1, "Uni (aa)", "homeuni.test", "me@homeuni.test", server, true)
 
     private companion object {
         const val NOW = 1_800_000_000_000L

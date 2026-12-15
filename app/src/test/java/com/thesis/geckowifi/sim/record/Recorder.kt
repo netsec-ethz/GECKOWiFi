@@ -15,7 +15,7 @@ import java.util.concurrent.CopyOnWriteArrayList
  * and how it was served, the app's joins, and what the app showed afterwards.
  * The invariants and the scenario assertions read this.
  */
-class Recorder {
+class Recorder(private val enterpriseLog: com.thesis.geckowifi.sim.enterprise.EnterpriseLog? = null) {
 
     /** What the app shows after an episode. */
     data class AppState(
@@ -43,7 +43,9 @@ class Recorder {
         val traffic: List<VirtualNetwork.Connection>,
         val mapAnswers: List<SimMapServer.Served>,
         val joins: List<SimWifi.Join>,
-        val after: AppState
+        val after: AppState,
+        /** Onboarding sessions, profiles handed to the platform, passwords sent or withheld. */
+        val enterprise: List<com.thesis.geckowifi.sim.enterprise.EnterpriseLog.Event> = emptyList()
     ) {
         val conflicts: List<CheckDetail> get() = checks.filter { it.result.state == VerificationState.CONFLICT }
 
@@ -56,16 +58,17 @@ class Recorder {
             append("; ${traffic.size} connections, ${mapAnswers.size} map answers")
             mapAnswers.map { it.behaviour }.filter { it != MapBehaviour.Honest }.distinct().takeIf { it.isNotEmpty() }?.let { append(" $it") }
             after.saved?.let { append("; saved answer: ${it.radiusMeters} m, fetched at ${it.fetchedAt}") }
+            enterprise.forEach { append("\n    $it") }
         }
     }
 
     val episodes: MutableList<Episode> = CopyOnWriteArrayList()
 
     /** Where the logs stood when an episode began. */
-    class Mark internal constructor(val traffic: Int, val served: Int, val joins: Int, val checks: Int)
+    class Mark internal constructor(val traffic: Int, val served: Int, val joins: Int, val checks: Int, val enterprise: Int)
 
     fun mark(net: VirtualNetwork, map: SimMapServer, wifi: SimWifi, checks: Int) =
-        Mark(net.traffic.size, map.served.size, wifi.joins.size, checks)
+        Mark(net.traffic.size, map.served.size, wifi.joins.size, checks, enterpriseLog?.events?.size ?: 0)
 
     fun close(
         name: String, mark: Mark, at: Long,
@@ -80,7 +83,8 @@ class Recorder {
         traffic = net.traffic.drop(mark.traffic),
         mapAnswers = map.served.drop(mark.served),
         joins = wifi.joins.drop(mark.joins),
-        after = after
+        after = after,
+        enterprise = enterpriseLog?.events?.drop(mark.enterprise).orEmpty()
     ).also { episodes += it }
 
     fun summary(): String = episodes.joinToString("\n")

@@ -29,8 +29,8 @@ import org.junit.Assert.assertTrue
  * Every attack gets a control: the same scenario against the genuine party,
  * expected VERIFIED, so an app that always warns doesn't pass.
  */
-fun acceptance(mobileData: Boolean = true, block: Scenario.() -> Unit) {
-    SimWorld(mobileData).use { world ->
+fun acceptance(mobileData: Boolean = true, sdkInt: Int = 36, block: Scenario.() -> Unit) {
+    SimWorld(mobileData, sdkInt = sdkInt).use { world ->
         Scenario(world).block()
         Invariants.assertHold(world.recorder, world.invariantContext)
     }
@@ -38,8 +38,8 @@ fun acceptance(mobileData: Boolean = true, block: Scenario.() -> Unit) {
 
 /** [acceptance] on a phone with mobile data and on the WiFi-only tablet. */
 fun onBothDevices(block: Scenario.() -> Unit) {
-    acceptance(mobileData = true, block)
-    acceptance(mobileData = false, block)
+    acceptance(mobileData = true, block = block)
+    acceptance(mobileData = false, block = block)
 }
 
 class Scenario(val world: SimWorld) {

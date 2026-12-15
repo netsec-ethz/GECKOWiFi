@@ -60,7 +60,9 @@ class SimMapServer(
     private val clock: MutableClock,
     val key: KeyPair = TestPki.ecKeyPair(),
     private val maxXyDepth: Int = 40,
-    var autoRelease: Boolean = true
+    var autoRelease: Boolean = true,
+    /** The endpoint's name in recorded traffic. */
+    name: String = "map server"
 ) : Closeable {
 
     /** The endpoints of the map server's API. */
@@ -111,7 +113,7 @@ class SimMapServer(
     val baseUrl: String get() = web.url("/").toString().removeSuffix("/")
 
     /** This server for the [com.thesis.geckowifi.sim.net.VirtualNetwork]. */
-    val endpoint: Endpoint = Endpoint("map server") { web.port }
+    val endpoint: Endpoint = Endpoint(name) { web.port }
 
     /**
      * The app's view of this server: reached directly at [baseUrl], or by name

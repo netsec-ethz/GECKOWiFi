@@ -24,7 +24,9 @@ class SimAccessPoint(
     val capabilities: String = "[ESS]",
     val frequencyMhz: Int = 2437,
     @Volatile var rssi: Int = -50,
-    @Volatile var inRange: Boolean = true
+    @Volatile var inRange: Boolean = true,
+    /** The 802.1X side, for an enterprise access point; null otherwise. */
+    @Volatile var radius: com.thesis.geckowifi.sim.enterprise.SimRadius? = null
 ) {
     val route: SimRoute = network.route("wifi:$ssid/$bssid", policy)
 

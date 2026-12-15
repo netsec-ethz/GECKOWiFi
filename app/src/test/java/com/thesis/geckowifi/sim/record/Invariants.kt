@@ -6,15 +6,20 @@ import com.thesis.geckowifi.sim.map.SimMapServer
 import com.thesis.geckowifi.sim.net.Decision
 import com.thesis.geckowifi.verification.LookupStatus
 import com.thesis.geckowifi.enterprise.SAVED_REGISTRATION_MAX_AGE
+import com.thesis.geckowifi.enterprise.OnboardingIdentity
+import com.thesis.geckowifi.enterprise.PinSource
+import com.thesis.geckowifi.sim.enterprise.EnterpriseLog
+import com.thesis.geckowifi.sim.enterprise.GenuinePins
 import java.time.Duration
+import java.time.Instant
 
 /**
  * The app's security claims, checked on the recording of every scenario
  * (hermetic-notes 7.2). Each holds whatever the scenario was about, so an
  * attack scenario also checks that nothing else broke along the way.
  *
- * Numbering as in the notes. 1–3 are about enterprise passwords and come
- * with the supplicant (step 8).
+ * Numbering as in the notes. 1–3 are about enterprise passwords: they read
+ * the supplicant's and the onboarding sessions' log ([Recorder.Episode.enterprise]).
  */
 object Invariants {
 
@@ -22,12 +27,23 @@ object Invariants {
         override fun toString() = "[$invariant] in #${episode.index} ${episode.name}: $detail"
     }
 
-    /** The routes that aren't the network under test: mobile data and the default network. */
-    data class Context(val otherRoutes: Set<String>, val mapHost: String)
+    /**
+     * The routes that aren't the network under test (mobile data and the
+     * default network), the map server's name, and the login-server pins the
+     * genuine map vouches for (invariants 1 and 2).
+     */
+    data class Context(
+        val otherRoutes: Set<String>,
+        val mapHost: String,
+        val genuinePins: () -> List<GenuinePins> = { emptyList() },
+        /** The genuine map server's endpoint; a connection to the map's name that reached another server got someone's answer. */
+        val mapEndpoint: String? = null
+    )
 
     fun check(recording: Recorder, context: Context): List<Violation> =
         recording.episodes.flatMap { episode ->
             listOf(
+                ::noPasswordBeforeAuthenticatedPins, ::noPasswordToAnUnpinnedServer, ::onboardingIsPublic,
                 ::boundRequestsStayBound, ::failedProofNeverPaperedOver, ::unreachableNeverWarns,
                 ::onlyContradictionsWarn, ::noCachedVerdictAcrossJoins, ::savedAnswersOnlyWhereTheyApply
             ).flatMap { it(recording, episode, context) }
@@ -41,6 +57,66 @@ object Invariants {
                 "\n\nrecording:\n" + recording.summary())
         }
     }
+
+    /**
+     * 1. No password before authenticated pins: every profile handed to the
+     * platform with a password pins CA certificates and server names that the
+     * genuine map vouches for, for the account's realm: the site's registration,
+     * or the realm's record in the site's federation, valid at the time.
+     */
+    fun noPasswordBeforeAuthenticatedPins(recording: Recorder, episode: Recorder.Episode, context: Context): List<Violation> {
+        val installs = episode.enterprise.filterIsInstance<EnterpriseLog.Installed>()
+        if (installs.isEmpty()) return emptyList()
+        val genuine = context.genuinePins()
+        val at = Instant.ofEpochMilli(episode.at)
+        return installs.mapNotNull { install ->
+            val plan = install.plan
+            val fits = genuine.filter { realmCovered(it.realm, plan.realm) }.filter { g ->
+                when (val source = plan.source) {
+                    is PinSource.SiteCertificate -> g.federation == null
+                    is PinSource.RealmRecord -> g.federation != null && g.validAt(at)
+                }
+            }
+            if (fits.any { it.allows(plan.caCertificates, plan.serverNames) }) null
+            else Violation("1 no password before authenticated pins", episode,
+                "password for ${plan.identity} handed over with pins ${plan.serverNames} / " +
+                    plan.caCertificates.joinToString { it.subjectX500Principal.name } + " (${plan.source}) that the genuine map doesn't vouch for" +
+                    (if (fits.isEmpty()) " (nothing registered for ${plan.realm})" else ""))
+        }
+    }
+
+    /**
+     * 2. No password to an unpinned server: every password the supplicant sent
+     * went to a server that satisfies pins the genuine map vouches for its realm.
+     */
+    fun noPasswordToAnUnpinnedServer(recording: Recorder, episode: Recorder.Episode, context: Context): List<Violation> {
+        val sent = episode.enterprise.filterIsInstance<EnterpriseLog.PasswordSent>()
+        if (sent.isEmpty()) return emptyList()
+        val genuine = context.genuinePins()
+        val at = Instant.ofEpochMilli(episode.at)
+        return sent.filter { s -> genuine.none { realmCovered(it.realm, s.realm) && it.accepts(s.server, at) } }
+            .map { Violation("2 no password to an unpinned server", episode, "${it.identity}'s password went to ${it.server} over ${it.ap}") }
+    }
+
+    /**
+     * 3. Onboarding is public: sessions use only the GECKO identity, reach
+     * nothing but the map server, and no password is handed over while one
+     * is open. (The app can't pass an account to [com.thesis.geckowifi.enterprise.OnboardingTransport]
+     * at all; this checks the rest.)
+     */
+    fun onboardingIsPublic(recording: Recorder, episode: Recorder.Episode, context: Context): List<Violation> {
+        val out = ArrayList<Violation>()
+        episode.enterprise.filterIsInstance<EnterpriseLog.SessionOpened>().filter { it.identity != OnboardingIdentity.IDENTITY }
+            .forEach { out += Violation("3 onboarding is public", episode, "onboarding session as ${it.identity}") }
+        episode.enterprise.filterIsInstance<EnterpriseLog.Installed>().filter { it.openSessions > 0 }
+            .forEach { out += Violation("3 onboarding is public", episode, "password for ${it.plan.identity} handed over while an onboarding session was open") }
+        episode.traffic.filter { it.route.startsWith("onboarding:") && it.host != context.mapHost }
+            .forEach { out += Violation("3 onboarding is public", episode, "onboarding session contacted ${it.host}:${it.port}") }
+        return out
+    }
+
+    private fun realmCovered(registered: String, realm: String) =
+        realm.equals(registered, ignoreCase = true) || realm.lowercase().endsWith(".${registered.lowercase()}")
 
     /**
      * 4. Bound requests stay bound: the hosts a check probed (its hops) were
@@ -59,6 +135,16 @@ object Invariants {
      * data, and a lookup that got it isn't shown as OK.
      */
     fun failedProofNeverPaperedOver(recording: Recorder, episode: Recorder.Episode, context: Context): List<Violation> {
+        // A forged realm answer during an enterprise check: the check is a conflict and no password went out.
+        if (episode.mapAnswers.any { it.endpoint == SimMapServer.Api.NAMED && it.behaviour.isForged }) {
+            val enterpriseChecks = episode.checks.filter { it.isEnterprise }
+            if (enterpriseChecks.isNotEmpty()) {
+                return enterpriseChecks.filter { it.result.state != VerificationState.CONFLICT }
+                    .map { Violation("5 failed proof never papered over", episode, "${it.ssid}: ${it.result.state} after a forged realm answer") } +
+                    episode.enterprise.filterIsInstance<EnterpriseLog.Installed>()
+                        .map { Violation("5 failed proof never papered over", episode, "password handed over after a forged realm answer") }
+            }
+        }
         if (episode.mapAnswers.none { it.endpoint == SimMapServer.Api.QUERY && it.behaviour.isForged }) return emptyList()
         val checks = episode.checks.filter { it.result.state != VerificationState.CONFLICT || it.result.savedAt != null }
             .map { Violation("5 failed proof never papered over", episode, "${it.ssid}: ${it.result.state}, saved=${it.result.savedAt}, after a forged map answer") }
@@ -76,7 +162,8 @@ object Invariants {
     fun unreachableNeverWarns(recording: Recorder, episode: Recorder.Episode, context: Context): List<Violation> {
         val attempts = episode.traffic.filter { it.host == context.mapHost }
         if (attempts.isEmpty()) return emptyList()
-        val delivered = episode.mapAnswers.any { !it.behaviour.isTransportFailure }
+        val delivered = episode.mapAnswers.any { !it.behaviour.isTransportFailure } ||
+            attempts.any { it.endpoint != null && context.mapEndpoint != null && it.endpoint != context.mapEndpoint }
         if (delivered) return emptyList()
         return episode.checks
             .filter { c -> c.result.state == VerificationState.CONFLICT && c.hops.none { it.result?.state == VerificationState.CONFLICT } }
