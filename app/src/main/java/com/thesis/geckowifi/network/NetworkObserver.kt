@@ -23,7 +23,7 @@ import kotlin.coroutines.resume
 
 private const val TAG = "NetworkObserver"
 
-class NetworkObserver(private val context: Context) {
+class NetworkObserver(private val context: Context) : WifiEnvironment {
 
     private val connectivity =
         context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
@@ -34,17 +34,19 @@ class NetworkObserver(private val context: Context) {
     /** Held for as long as the app keeps the joined WiFi up - unregistering it drops the connection. */
     private var joinCallback: ConnectivityManager.NetworkCallback? = null
 
-    /** The WiFi network the app itself joined via [join], while it is still up. */
-    @Volatile var joinedNetwork: Network? = null
-        private set
+    /** The network joined by [join], while it is still up. */
+    @Volatile private var joined: Network? = null
+
+    override val joinedNetwork: Route? get() = joined?.let(::AndroidRoute)
 
     /**
      * The Wi-Fi network the device itself is on (see [watchDeviceWifi]), or null. Binding to it reaches
      * the network right after joining, while Android is still evaluating it (e.g. a captive portal)
      * and hasn't made it the default route yet.
      */
-    @Volatile var deviceWifiNetwork: Network? = null
-        private set
+    @Volatile private var deviceWifi: Network? = null
+
+    override val deviceWifiNetwork: Route? get() = deviceWifi?.let(::AndroidRoute)
 
     /**
      * The last cached WiFi scan (not a fresh one - reading cached results
@@ -53,7 +55,7 @@ class NetworkObserver(private val context: Context) {
      */
     @SuppressLint("MissingPermission")
     @RequiresPermission(Manifest.permission.ACCESS_FINE_LOCATION)
-    fun scanResults(): List<ScannedNetwork.Real> =
+    override fun scanResults(): List<ScannedNetwork.Real> =
         runCatching { wifi.scanResults }.getOrDefault(emptyList()).map {
             ScannedNetwork.Real(
                 ssid = it.SSID?.takeIf { s -> s.isNotBlank() } ?: "(hidden)",
@@ -93,7 +95,7 @@ class NetworkObserver(private val context: Context) {
      */
     @SuppressLint("MissingPermission")
     @Suppress("DEPRECATION") // startScan() is deprecated but still the only way to ask for a scan.
-    fun requestScan(onResults: () -> Unit) {
+    override fun requestScan(onResults: () -> Unit) {
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(ctx: Context, intent: Intent) {
                 runCatching { context.unregisterReceiver(this) }
@@ -125,7 +127,7 @@ class NetworkObserver(private val context: Context) {
      * declined, the AP wasn't found, or [timeoutMs] passed. The connection
      * stays up until [leave] or the next [join].
      */
-    suspend fun join(ssid: String, bssid: String?, timeoutMs: Int = 60_000): Network? {
+    override suspend fun join(ssid: String, bssid: String?, timeoutMs: Int): Route? {
         leave()
         val specifier = WifiNetworkSpecifier.Builder()
             .setSsid(ssid)
@@ -137,11 +139,11 @@ class NetworkObserver(private val context: Context) {
             .setNetworkSpecifier(specifier)
             .build()
 
-        return suspendCancellableCoroutine { cont ->
+        return suspendCancellableCoroutine<Network?> { cont ->
             val created = object : ConnectivityManager.NetworkCallback() {
                 override fun onAvailable(network: Network) {
                     Log.i(TAG, "joined $ssid ($bssid) as $network")
-                    joinedNetwork = network
+                    joined = network
                     if (cont.isActive) cont.resume(network)
                 }
                 override fun onUnavailable() {
@@ -151,20 +153,20 @@ class NetworkObserver(private val context: Context) {
                 }
                 override fun onLost(network: Network) {
                     Log.i(TAG, "lost $network")
-                    if (joinedNetwork == network) joinedNetwork = null
+                    if (joined == network) joined = null
                 }
             }
             joinCallback = created
             connectivity.requestNetwork(request, created, timeoutMs)
             cont.invokeOnCancellation { leave() }
-        }
+        }?.let(::AndroidRoute)
     }
 
     /** Releases the network joined by [join], if any. */
-    fun leave() {
+    override fun leave() {
         joinCallback?.let { runCatching { connectivity.unregisterNetworkCallback(it) } }
         joinCallback = null
-        joinedNetwork = null
+        joined = null
     }
 
     /** Held while [watchDeviceWifi] is active. */
@@ -178,11 +180,11 @@ class NetworkObserver(private val context: Context) {
      * as "the device's connection".
      */
     @SuppressLint("MissingPermission")
-    fun watchDeviceWifi(onChange: (String?) -> Unit) {
+    override fun watchDeviceWifi(onChange: (String?) -> Unit) {
         if (deviceWifiCallback != null) return
         val bySsid = java.util.concurrent.ConcurrentHashMap<Network, String>()
         val report = {
-            deviceWifiNetwork = bySsid.keys.firstOrNull()
+            deviceWifi = bySsid.keys.firstOrNull()
             onChange(bySsid.values.firstOrNull())
         }
         val request = NetworkRequest.Builder()
@@ -223,7 +225,7 @@ class NetworkObserver(private val context: Context) {
      * only after the login. That's when a WiFi-only device can reach the map
      * server again.
      */
-    fun watchInternet(onOnline: () -> Unit) {
+    override fun watchInternet(onOnline: () -> Unit) {
         if (internetCallback != null) return
         val validated = java.util.concurrent.ConcurrentHashMap<Network, Boolean>()
         val callback = object : ConnectivityManager.NetworkCallback() {
@@ -239,20 +241,20 @@ class NetworkObserver(private val context: Context) {
     }
 
     /** Whether Wi-Fi is switched on; with it off, every join fails, so callers ask the user to turn it on first. */
-    fun isWifiEnabled(): Boolean = runCatching { wifi.isWifiEnabled }.getOrDefault(true)
+    override fun isWifiEnabled(): Boolean = runCatching { wifi.isWifiEnabled }.getOrDefault(true)
 
     /** SSID of the network the device itself is connected to (not the app's own join), or null. */
     @Suppress("DEPRECATION")
-    fun connectedSsid(): String? =
+    override fun connectedSsid(): String? =
         wifi.connectionInfo?.ssid?.removeSurrounding("\"")?.takeIf { it.isNotBlank() && it != "<unknown ssid>" }
 
     /** BSSID of the access point the device itself is connected to, or null (also without location permission). */
     @Suppress("DEPRECATION")
-    fun connectedBssid(): String? =
+    override fun connectedBssid(): String? =
         wifi.connectionInfo?.bssid?.lowercase()?.takeIf { it != "02:00:00:00:00:00" }
 
-    fun cellularNetwork(): Network? = connectivity.allNetworks.firstOrNull { network ->
+    override fun cellularNetwork(): Route? = connectivity.allNetworks.firstOrNull { network ->
         connectivity.getNetworkCapabilities(network)
             ?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true
-    }
+    }?.let(::AndroidRoute)
 }

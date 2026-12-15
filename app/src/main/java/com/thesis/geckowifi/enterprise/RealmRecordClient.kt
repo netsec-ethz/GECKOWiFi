@@ -1,6 +1,5 @@
 package com.thesis.geckowifi.enterprise
 
-import android.net.Network
 import com.thesis.geckowifi.BuildConfig
 import com.thesis.geckowifi.data.remote.GeckoClient
 import com.thesis.geckowifi.data.remote.PinnedServerKey
@@ -8,9 +7,10 @@ import com.thesis.geckowifi.geopki.crypto.GeoPkiVerificationException
 import com.thesis.geckowifi.geopki.crypto.NamedRecord
 import com.thesis.geckowifi.geopki.crypto.ensureNamedConsistency
 import com.thesis.geckowifi.geopki.crypto.verifyNamedResponse
+import com.thesis.geckowifi.network.Route
+import com.thesis.geckowifi.network.boundTo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import okhttp3.Dns
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.security.PublicKey
@@ -87,19 +87,13 @@ sealed interface RealmFetch {
  */
 class RealmRecordClient(
     private val baseUrl: String = BuildConfig.GEOPKI_URL,
-    network: Network?,
+    network: Route?,
     private val publicKey: () -> PublicKey = { PinnedServerKey.publicKey },
     private val client: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(5, TimeUnit.SECONDS)
         .readTimeout(10, TimeUnit.SECONDS)
-        .apply {
-            if (network != null) {
-                socketFactory(network.socketFactory)
-                dns(object : Dns {
-                    override fun lookup(hostname: String) = network.getAllByName(hostname).toList()
-                })
-            }
-        }.build()
+        .apply { if (network != null) boundTo(network) }
+        .build()
 ) {
     /** The records of [realm], in every federation. */
     suspend fun fetch(realm: String): RealmFetch = withContext(Dispatchers.IO) {

@@ -12,7 +12,7 @@ import com.thesis.geckowifi.data.local.TrustPreferenceStore
 import com.thesis.geckowifi.data.model.GeoCertificate
 import com.thesis.geckowifi.data.model.VerificationResult
 import com.thesis.geckowifi.data.model.VerificationState
-import com.thesis.geckowifi.data.remote.GeckoClient
+import com.thesis.geckowifi.data.remote.MapServer
 import com.thesis.geckowifi.discovery.Discovery
 import com.thesis.geckowifi.data.local.RegistrationCache
 import com.thesis.geckowifi.data.local.SavedLookup
@@ -21,7 +21,6 @@ import com.thesis.geckowifi.enterprise.REALM_ANSWER_MAX_AGE
 import com.thesis.geckowifi.enterprise.REALM_ANSWER_REFRESH_AFTER
 import com.thesis.geckowifi.enterprise.RealmAnswer
 import com.thesis.geckowifi.enterprise.RealmFetch
-import com.thesis.geckowifi.enterprise.RealmRecordClient
 import com.thesis.geckowifi.data.local.StoredVerdict
 import com.thesis.geckowifi.enterprise.DataSource
 import com.thesis.geckowifi.enterprise.usableSavedRegistration
@@ -46,9 +45,10 @@ import com.thesis.geckowifi.enterprise.QueryArea
 import com.thesis.geckowifi.discovery.HopSource
 import com.thesis.geckowifi.discovery.RedirectProbeSource
 import com.thesis.geckowifi.location.LocationFix
-import com.thesis.geckowifi.location.LocationProvider
+import com.thesis.geckowifi.location.LocationSource
 import com.thesis.geckowifi.network.FakeDemoNetworks
-import com.thesis.geckowifi.network.NetworkObserver
+import com.thesis.geckowifi.network.Route
+import com.thesis.geckowifi.network.WifiEnvironment
 import com.thesis.geckowifi.network.ScannedNetwork
 import com.thesis.geckowifi.verification.AdvertisedMatch
 import com.thesis.geckowifi.verification.CertProbe
@@ -63,6 +63,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.time.Clock
 import java.util.UUID
 import kotlin.math.ceil
 
@@ -221,8 +222,8 @@ enum class CheckStep { JOIN, LOOKUP, PORTAL, COMPARE, ONBOARD, CONFIRM, CONNECT 
 data class ActiveCheck(val ssid: String, val bssid: String?, val steps: List<CheckStep>, val current: CheckStep)
 
 class VerificationViewModel(
-    private val networkObserver: NetworkObserver,
-    private val locationProvider: LocationProvider,
+    private val networkObserver: WifiEnvironment,
+    private val locationProvider: LocationSource,
     private val certProbe: CertProbe,
     private val decisionCache: DecisionCache,
     geoQueryEncoder: GeoQueryEncoder,
@@ -235,7 +236,13 @@ class VerificationViewModel(
     accountStore: AccountStore? = null,
     profileInstaller: EnterpriseProfileInstaller? = null,
     private val verdictStore: VerdictStore? = null,
-    private val registrationCache: RegistrationCache? = null
+    private val registrationCache: RegistrationCache? = null,
+    /** The map server and its key; every lookup and realm client is made from it. */
+    private val mapServer: MapServer = MapServer(),
+    /** The time every expiry and saved answer is judged at. */
+    private val clock: Clock = Clock.systemDefaultZone(),
+    /** Whether the simulated demo entries are listed next to the scanned networks (emulator flavor). */
+    private val showDemoNetworks: Boolean = BuildConfig.SHOW_DEMO_NETWORKS
 ) : ViewModel() {
 
     /**
@@ -278,13 +285,14 @@ class VerificationViewModel(
      * lookup); the engine instance, and its session state, never is.
      */
     private val engine = VerificationEngine(
-        gecko = GeckoClient(baseUrl = SERVER_URL),
+        gecko = mapServer.lookupClient(null),
         probe = certProbe,
         cache = decisionCache,
-        encoder = geoQueryEncoder
+        encoder = geoQueryEncoder,
+        clock = clock::instant
     ).also { e ->
         // A portal network blocks the map server until login: judge with the saved answer then.
-        e.savedAnswer = { lat, lng, radius, _ -> savedAnswer(savedLookup, lat, lng, radius, java.time.Instant.now()) }
+        e.savedAnswer = { lat, lng, radius, _ -> savedAnswer(savedLookup, lat, lng, radius, clock.instant()) }
     }
 
     var hasLocationPermission by mutableStateOf(false)
@@ -361,7 +369,7 @@ class VerificationViewModel(
     init {
         // Verdicts from earlier sessions: History and the status card know them after a restart.
         checks = verdictStore?.all().orEmpty().map { it.toCheckDetail() }
-        dropExpiredLookup(java.time.Instant.now())
+        dropExpiredLookup(clock.instant())
         runCatching {
             networkObserver.watchDeviceWifi { ssid ->
                 viewModelScope.launch(Dispatchers.Main) {
@@ -448,7 +456,7 @@ class VerificationViewModel(
                 val fix = locationProvider.lastKnown() ?: locationProvider.awaitFix()
                 location = fix
                 if (fix != null) {
-                    val now = java.time.Instant.now()
+                    val now = clock.instant()
                     dropExpiredLookup(now)
                     val upkeep = if (force) SavedAnswerUpkeep.FETCH
                         else savedAnswerUpkeep(savedLookup, fix.latitude, fix.longitude, MAX_CHECK_RADIUS_METERS, now)
@@ -499,7 +507,7 @@ class VerificationViewModel(
         when (val head = engine.gecko.currentMapHead()) {
             // The root hash, not the timestamp: only the root hash is covered by the signature.
             is MapHeadAnswer.Current -> if (saved.mapRootHash != null && head.rootHashBase64 == saved.mapRootHash) {
-                val confirmed = saved.copy(confirmedAt = System.currentTimeMillis())
+                val confirmed = saved.copy(confirmedAt = clock.millis())
                 registrationCache?.saveLookup(confirmed)
                 savedLookup = confirmed
                 android.util.Log.i("GeckoLookup", "map unchanged (root ${saved.mapRootHash}): saved answer confirmed")
@@ -519,7 +527,7 @@ class VerificationViewModel(
     private fun savedAnswerIsCurrent(): Boolean {
         val fix = location ?: return false
         return savedAnswerUpkeep(savedLookup, fix.latitude, fix.longitude, MAX_CHECK_RADIUS_METERS,
-            java.time.Instant.now()) == SavedAnswerUpkeep.NONE
+            clock.instant()) == SavedAnswerUpkeep.NONE
     }
 
     /**
@@ -537,7 +545,7 @@ class VerificationViewModel(
     }
 
     private fun currentScanList(): List<ScannedNetwork> =
-        networkObserver.scanResults() + if (BuildConfig.SHOW_DEMO_NETWORKS) FakeDemoNetworks.all else emptyList()
+        networkObserver.scanResults() + if (showDemoNetworks) FakeDemoNetworks.all else emptyList()
 
     /**
      * Prefers cellular so the WiFi under evaluation can't interfere with its
@@ -549,7 +557,7 @@ class VerificationViewModel(
      * that network presents; [probeOver] is that network when the device joined
      * it itself ([checkDeviceJoin]).
      */
-    private fun rebindGeckoClient(probeOver: android.net.Network? = networkObserver.joinedNetwork) {
+    private fun rebindGeckoClient(probeOver: Route? = networkObserver.joinedNetwork) {
         val joined = networkObserver.joinedNetwork
         val cellular = networkObserver.cellularNetwork()
         // Without a join of its own, the device's Wi-Fi: bound, it works right after joining,
@@ -560,7 +568,7 @@ class VerificationViewModel(
             wifi != null -> QueryRoute.JOINED_WIFI
             else -> QueryRoute.DEFAULT_ROUTE
         }
-        engine.gecko = GeckoClient(baseUrl = SERVER_URL, network = cellular ?: wifi)
+        engine.gecko = mapServer.lookupClient(cellular ?: wifi)
         realmNetwork = cellular ?: wifi
         certProbe.network = probeOver
     }
@@ -609,10 +617,10 @@ class VerificationViewModel(
 
     private fun savedInputFor(ssid: String, fix: LocationFix, radiusMeters: Int): SavedInput? {
         val saved = savedLookup ?: return null
-        val certificates = usableSavedRegistration(saved, ssid, fix.latitude, fix.longitude, radiusMeters, java.time.Instant.now())
+        val certificates = usableSavedRegistration(saved, ssid, fix.latitude, fix.longitude, radiusMeters, clock.instant())
             ?: return null
         val answers = savedRealmAnswers
-        val oldest = System.currentTimeMillis() - REALM_ANSWER_MAX_AGE.toMillis()
+        val oldest = clock.millis() - REALM_ANSWER_MAX_AGE.toMillis()
         return SavedInput(certificates, DataSource.Saved(saved.fetchedAt, saved.viaDescription())) { realm ->
             answers.firstOrNull { it.realm.equals(realm, true) && it.fetchedAt >= oldest }
                 ?.let { runCatching { java.util.Base64.getDecoder().decode(it.answerBase64) }.getOrNull() }
@@ -622,10 +630,10 @@ class VerificationViewModel(
     /** Saves verified realm answers (realm to the answer's bytes). */
     private fun saveRealmAnswers(answers: Map<String, ByteArray>, via: String) {
         val cache = registrationCache ?: return
-        val now = System.currentTimeMillis()
+        val now = clock.millis()
         answers.forEach { (realm, bytes) ->
             // Verified when fetched; read again here only for the federations it lists.
-            val federations = runCatching { RealmAnswer.verify(bytes, realm).federations }.getOrNull() ?: return@forEach
+            val federations = runCatching { RealmAnswer.verify(bytes, realm, mapServer.publicKey()).federations }.getOrNull() ?: return@forEach
             cache.saveRealmAnswer(SavedRealmAnswer(realm.lowercase(), now,
                 java.util.Base64.getEncoder().encodeToString(bytes), federations, via))
         }
@@ -633,7 +641,7 @@ class VerificationViewModel(
     }
 
     /** Where realm answers are fetched outside onboarding: the map client's network ([rebindGeckoClient]). */
-    private var realmNetwork: android.net.Network? = null
+    private var realmNetwork: Route? = null
 
     /**
      * Fetches the records of [realms] from the map server and saves the
@@ -644,12 +652,12 @@ class VerificationViewModel(
      */
     private fun refreshRealmAnswers(realms: Collection<String>, force: Boolean = false) {
         if (registrationCache == null) return
-        val now = System.currentTimeMillis()
+        val now = clock.millis()
         val due = realms.map { it.lowercase() }.distinct().filter { realm ->
             force || savedRealmAnswers.none { it.realm == realm && now - it.fetchedAt < REALM_ANSWER_REFRESH_AFTER.toMillis() }
         }
         if (due.isEmpty()) return
-        val client = RealmRecordClient(baseUrl = SERVER_URL, network = realmNetwork)
+        val client = mapServer.realmClient(realmNetwork)
         val via = boundRoute.label()
         viewModelScope.launch {
             val fetched = due.mapNotNull { realm ->
@@ -683,7 +691,7 @@ class VerificationViewModel(
             certLookup = LookupStatus.OK
             registrationsSavedAt = null
             val saved = SavedLookup(
-                fetchedAt = System.currentTimeMillis(), lat = fix.latitude, lng = fix.longitude,
+                fetchedAt = clock.millis(), lat = fix.latitude, lng = fix.longitude,
                 radiusMeters = radiusMeters, route = boundRoute.label(),
                 viaSsid = viaSsid.takeIf { boundRoute == QueryRoute.JOINED_WIFI || boundRoute == QueryRoute.DEFAULT_ROUTE },
                 mapHeadMillis = lookup.mapHeadMillis, mapRootHash = lookup.mapRootHash, certificates = lookup.certificates
@@ -694,7 +702,7 @@ class VerificationViewModel(
             enterprise?.accounts?.mapNotNull { it.realm }?.let { refreshRealmAnswers(it) }
             return
         }
-        val now = java.time.Instant.now()
+        val now = clock.instant()
         dropExpiredLookup(now)
         val saved = savedLookup
         // Only where the saved answer is complete: elsewhere an empty list would claim "nothing registered".
@@ -709,7 +717,7 @@ class VerificationViewModel(
      * [applies][appliesAt] here; false (and nothing changed) if it doesn't.
      */
     private fun showSaved(fix: LocationFix): Boolean {
-        val now = java.time.Instant.now()
+        val now = clock.instant()
         val saved = savedLookup?.takeIf { it.appliesAt(fix.latitude, fix.longitude, effectiveRadius(fix), now) } ?: return false
         registeredHere = saved.certificates.filter { it.isValidAt(now) && it.coversLocation(fix.latitude, fix.longitude, effectiveRadius(fix)) }
         certLookup = LookupStatus.OK
@@ -744,7 +752,7 @@ class VerificationViewModel(
     fun savedLookupAppliesHere(): Boolean? {
         val saved = savedLookup ?: return false
         val fix = location ?: return null
-        return saved.appliesAt(fix.latitude, fix.longitude, effectiveRadius(fix), java.time.Instant.now())
+        return saved.appliesAt(fix.latitude, fix.longitude, effectiveRadius(fix), clock.instant())
     }
 
     /**
@@ -1053,7 +1061,7 @@ class VerificationViewModel(
      * did ([checkDeviceJoin]).
      */
     private suspend fun judgeJoined(
-        over: android.net.Network, network: ScannedNetwork.Real, networkKey: String, fix: LocationFix,
+        over: Route, network: ScannedNetwork.Real, networkKey: String, fix: LocationFix,
         steps: List<CheckStep>, ownJoin: Boolean
     ) {
         step(network, steps, CheckStep.PORTAL)

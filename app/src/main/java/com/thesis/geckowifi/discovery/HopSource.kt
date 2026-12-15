@@ -1,6 +1,6 @@
 package com.thesis.geckowifi.discovery
 
-import android.net.Network
+import com.thesis.geckowifi.network.Route
 
 /**
  * One request/response observed on the way to (and through) a captive portal.
@@ -49,7 +49,7 @@ interface HopSource {
     val kind: Kind
 
     /** Runs discovery over [network] (the WiFi being checked - never the default network). */
-    suspend fun discover(network: Network): Discovery
+    suspend fun discover(network: Route): Discovery
 }
 
 /** Result of one discovery run: every hop seen, plus how the run ended. */

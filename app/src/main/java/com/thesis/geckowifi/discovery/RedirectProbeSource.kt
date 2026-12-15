@@ -1,13 +1,13 @@
 package com.thesis.geckowifi.discovery
 
 import android.annotation.SuppressLint
-import android.net.Network
 import android.util.Log
+import com.thesis.geckowifi.network.Route
+import com.thesis.geckowifi.network.boundTo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Call
 import okhttp3.Connection
-import okhttp3.Dns
 import okhttp3.EventListener
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -44,7 +44,7 @@ class RedirectProbeSource(
 
     override val kind = HopSource.Kind.REDIRECT_PROBE
 
-    override suspend fun discover(network: Network): Discovery = withContext(Dispatchers.IO) {
+    override suspend fun discover(network: Route): Discovery = withContext(Dispatchers.IO) {
         val peer = PeerCertificateCapture()
         val client = clientFor(network, peer)
         val hops = mutableListOf<ObservedHop>()
@@ -119,7 +119,7 @@ class RedirectProbeSource(
          * certificate leaks nothing.
          */
         @SuppressLint("CustomX509TrustManager", "TrustAllX509TrustManager")
-        private fun clientFor(network: Network, peer: PeerCertificateCapture): OkHttpClient {
+        private fun clientFor(network: Route, peer: PeerCertificateCapture): OkHttpClient {
             val acceptAll = object : X509TrustManager {
                 override fun checkClientTrusted(chain: Array<X509Certificate>, authType: String) {}
                 override fun checkServerTrusted(chain: Array<X509Certificate>, authType: String) {}
@@ -127,10 +127,7 @@ class RedirectProbeSource(
             }
             val tls = SSLContext.getInstance("TLS").apply { init(null, arrayOf(acceptAll), SecureRandom()) }
             return OkHttpClient.Builder()
-                .socketFactory(network.socketFactory)
-                .dns(object : Dns {
-                    override fun lookup(hostname: String) = network.getAllByName(hostname).toList()
-                })
+                .boundTo(network)
                 .sslSocketFactory(tls.socketFactory, acceptAll)
                 .hostnameVerifier { _, _ -> true }
                 .eventListener(peer)

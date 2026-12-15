@@ -10,6 +10,8 @@ import android.net.wifi.WifiEnterpriseConfig
 import android.net.wifi.WifiNetworkSpecifier
 import android.util.Log
 import com.thesis.geckowifi.R
+import com.thesis.geckowifi.network.AndroidRoute
+import com.thesis.geckowifi.network.Route
 import kotlinx.coroutines.suspendCancellableCoroutine
 import java.security.cert.CertificateFactory
 import java.security.cert.X509Certificate
@@ -58,8 +60,8 @@ sealed interface OnboardingOutcome<out T> {
  * approval dialog.
  */
 interface OnboardingTransport {
-    /** [block] gets the onboarding [Network]; everything it sends must be bound to it. */
-    suspend fun <T> withOnboardingNetwork(target: OnboardingTarget, timeoutMs: Int, block: suspend (Network) -> T): OnboardingOutcome<T>
+    /** [block] gets the onboarding session's [Route]; everything it sends must be bound to it. */
+    suspend fun <T> withOnboardingNetwork(target: OnboardingTarget, timeoutMs: Int, block: suspend (Route) -> T): OnboardingOutcome<T>
 }
 
 /**
@@ -79,7 +81,7 @@ class SpecifierOnboardingSession(private val context: Context) : OnboardingTrans
     override suspend fun <T> withOnboardingNetwork(
         target: OnboardingTarget,
         timeoutMs: Int,
-        block: suspend (Network) -> T
+        block: suspend (Route) -> T
     ): OnboardingOutcome<T> {
         val enterprise = WifiEnterpriseConfig().apply {
             eapMethod = WifiEnterpriseConfig.Eap.PEAP
@@ -121,7 +123,7 @@ class SpecifierOnboardingSession(private val context: Context) : OnboardingTrans
                 "couldn't join ${target.ssid} with the GECKO identity: the request was declined, the access point " +
                     "wasn't found, or its server's certificate isn't valid for ${OnboardingIdentity.SERVER_NAME}"
             )
-            return OnboardingOutcome.Done(block(network))
+            return OnboardingOutcome.Done(block(AndroidRoute(network)))
         } finally {
             // Always released, also on errors, timeouts and cancellation.
             callback?.let { runCatching { connectivity.unregisterNetworkCallback(it) } }

@@ -1,6 +1,6 @@
 package com.thesis.geckowifi.enterprise
 
-import android.net.Network
+import com.thesis.geckowifi.network.Route
 import com.thesis.geckowifi.data.model.GeoCertificate
 import com.thesis.geckowifi.data.model.VerificationResult
 import com.thesis.geckowifi.data.model.VerificationState
@@ -41,7 +41,7 @@ class EnterpriseOnboardingTest {
 
     private class FakeTransport(private val comesUp: Boolean) : OnboardingTransport {
         var ran = false
-        override suspend fun <T> withOnboardingNetwork(target: OnboardingTarget, timeoutMs: Int, block: suspend (Network) -> T): OnboardingOutcome<T> {
+        override suspend fun <T> withOnboardingNetwork(target: OnboardingTarget, timeoutMs: Int, block: suspend (Route) -> T): OnboardingOutcome<T> {
             ran = true
             return if (comesUp) OnboardingOutcome.Done(block(mockk())) else OnboardingOutcome.Failed("certificate not valid")
         }

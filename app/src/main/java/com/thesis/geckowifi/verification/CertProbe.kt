@@ -1,8 +1,8 @@
 package com.thesis.geckowifi.verification
 
-import android.net.Network
-import android.util.Base64
 import android.util.Log
+import com.thesis.geckowifi.network.Route
+import java.util.Base64
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.security.cert.X509Certificate
@@ -20,7 +20,7 @@ class CertProbe {
      * else the device is on and see a different server entirely. `null`
      * uses the default network.
      */
-    @Volatile var network: Network? = null
+    @Volatile var network: Route? = null
 
     private val permissiveTrustManager = object : X509TrustManager {
         override fun checkClientTrusted(chain: Array<X509Certificate>, authType: String) {}
@@ -34,8 +34,8 @@ class CertProbe {
         return try {
             val bound = network
             val socket = if (bound != null) {
-                // Network's own factory resolves DNS and connects over that network; TLS layered on top.
-                val raw = bound.socketFactory.createSocket(host, port)
+                // Resolved and connected over that network; TLS layered on top.
+                val raw = bound.socketFactory.createSocket(bound.lookup(host).first(), port)
                 context.socketFactory.createSocket(raw, host, port, true)
             } else {
                 context.socketFactory.createSocket(host, port)
@@ -55,7 +55,7 @@ class CertProbe {
     fun spkiHash(cert: X509Certificate?): String? {
         cert ?: return null
         val spki = cert.publicKey.encoded
-        return Base64.encodeToString(MessageDigest.getInstance("SHA-256").digest(spki), Base64.NO_WRAP)
+        return Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-256").digest(spki))
             .also { Log.i(TAG, "presented SPKI sha256: $it") }
     }
 }

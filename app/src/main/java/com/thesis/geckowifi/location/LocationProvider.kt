@@ -19,14 +19,26 @@ data class LocationFix(
     val timestamp: Long
 )
 
-class LocationProvider(context: Context) {
+/**
+ * Where the device is. On a device: [LocationProvider]. Tests place the
+ * device wherever a scenario needs it, with the accuracy it needs.
+ */
+interface LocationSource {
+    /** The most recent fix any provider has, without waiting; null if there is none. */
+    fun lastKnown(): LocationFix?
+
+    /** Asks for a fresh fix; null if none came within [timeoutMs]. */
+    suspend fun awaitFix(timeoutMs: Long = 10_000): LocationFix?
+}
+
+class LocationProvider(context: Context) : LocationSource {
 
     private val manager =
         context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
 
     @SuppressLint("MissingPermission")
     @RequiresPermission(Manifest.permission.ACCESS_FINE_LOCATION)
-    fun lastKnown(): LocationFix? {
+    override fun lastKnown(): LocationFix? {
         val candidates = listOfNotNull(
             runCatching { manager.getLastKnownLocation(LocationManager.GPS_PROVIDER) }.getOrNull(),
             runCatching { manager.getLastKnownLocation(LocationManager.NETWORK_PROVIDER) }.getOrNull()
@@ -36,7 +48,7 @@ class LocationProvider(context: Context) {
 
     @SuppressLint("MissingPermission")
     @RequiresPermission(Manifest.permission.ACCESS_FINE_LOCATION)
-    suspend fun awaitFix(timeoutMs: Long = 10_000): LocationFix? {
+    override suspend fun awaitFix(timeoutMs: Long): LocationFix? {
         val listener = arrayOfNulls<android.location.LocationListener>(1)
         return try {
             // Indoors GPS may never get a fix: without the timeout, callers (the

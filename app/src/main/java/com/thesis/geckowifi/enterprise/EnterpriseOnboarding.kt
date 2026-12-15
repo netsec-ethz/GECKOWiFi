@@ -1,11 +1,11 @@
 package com.thesis.geckowifi.enterprise
 
-import android.net.Network
 import android.os.Build
 import com.thesis.geckowifi.data.model.VerificationResult
 import com.thesis.geckowifi.data.model.AdvertisedSecurity
 import com.thesis.geckowifi.network.Association
 import com.thesis.geckowifi.network.AssociationSource
+import com.thesis.geckowifi.network.Route
 import com.thesis.geckowifi.network.RsnProfile
 import com.thesis.geckowifi.network.admissibleModes
 import com.thesis.geckowifi.network.negotiatedFits
@@ -88,8 +88,8 @@ data class ConnectOutcome(
 class EnterpriseOnboarding(
     private val transport: OnboardingTransport,
     /** An engine whose map client is bound to the onboarding network, without fallback. */
-    private val engineFor: (Network) -> VerificationEngine,
-    private val realmClientFor: (Network) -> RealmRecordClient,
+    private val engineFor: (Route) -> VerificationEngine,
+    private val realmClientFor: (Route) -> RealmRecordClient,
     private val installer: EnterpriseProfileInstaller,
     /** Reads what was negotiated after connecting (platform-specific, like [transport] and [installer]). */
     private val association: AssociationSource,

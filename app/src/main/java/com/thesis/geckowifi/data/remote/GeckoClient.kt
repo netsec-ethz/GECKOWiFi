@@ -1,6 +1,5 @@
 package com.thesis.geckowifi.data.remote
 
-import android.net.Network
 import com.thesis.geckowifi.BuildConfig
 import com.thesis.geckowifi.data.model.GeoCertificate
 import com.thesis.geckowifi.data.model.GeoCertificateFormat
@@ -12,13 +11,14 @@ import java.security.PublicKey
 import java.util.Base64
 import com.thesis.geckowifi.geopki.crypto.ensureConsistency
 import com.thesis.geckowifi.geopki.crypto.verifyResponse
+import com.thesis.geckowifi.network.Route
+import com.thesis.geckowifi.network.boundTo
 import com.thesis.geckowifi.verification.XYBitString
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import okhttp3.Dns
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -115,10 +115,10 @@ class GeckoClient(
      * verification query itself - silently defeating the whole mechanism
      * without breaking any cryptography, since a blocked query surfaces as
      * [GeckoResponse.Unreachable], which correctly never warns anyone. Pass
-     * `NetworkObserver.cellularNetwork()` here when available; `null` (the
+     * `WifiEnvironment.cellularNetwork()` here when available; `null` (the
      * default) uses whatever OkHttp/the system would normally route through.
      */
-    network: Network? = null,
+    network: Route? = null,
     private val client: OkHttpClient = buildClient(network),
     /**
      * Only used as a fallback when [network] was given and binding to it
@@ -151,7 +151,9 @@ class GeckoClient(
      */
     private val maxMapHeadAge: Duration? = null,
     /** Nanoseconds since the Unix epoch (the map head's time base); injectable for tests. */
-    private val nowNanos: () -> Long = { System.currentTimeMillis() * 1_000_000L }
+    private val nowNanos: () -> Long = { System.currentTimeMillis() * 1_000_000L },
+    /** The key answers must verify against; the build's pinned key unless a test serves its own map. */
+    private val publicKey: () -> PublicKey = { PinnedServerKey.publicKey }
 ) {
     /** True iff a preferred network (e.g. cellular) was actually requested for this client. */
     private val hasPreferredNetwork: Boolean = network != null
@@ -193,7 +195,7 @@ class GeckoClient(
         trace: ExchangeRecorder
     ): GeckoResponse = withContext(Dispatchers.IO) {
         try {
-            val publicKey = PinnedServerKey.publicKey
+            val serverKey = publicKey()
 
             val rawBitStrings = bitStrings.map { it.toRawXYBitString() }
 
@@ -247,8 +249,8 @@ class GeckoClient(
                 )
 
                 try {
-                    verifyResponse(protoResponse, query, publicKey)
-                    ensureConsistency(protoResponse, publicKey)
+                    verifyResponse(protoResponse, query, serverKey)
+                    ensureConsistency(protoResponse, serverKey)
                 } catch (e: GeoPkiVerificationException) {
                     return@withContext GeckoResponse.ProofFailure(e.message ?: "proof verification failed")
                 }
@@ -313,7 +315,7 @@ class GeckoClient(
                     val bytes = readCapped(body, MAX_MAP_HEAD_BYTES)
                         ?: return@withContext MapHeadAnswer.Unreachable("map head larger than $MAX_MAP_HEAD_BYTES bytes")
                     trace.response = bytes
-                    mapHeadFrom(bytes, PinnedServerKey.publicKey)
+                    mapHeadFrom(bytes, publicKey())
                 }
             } catch (e: Exception) {
                 MapHeadAnswer.Unreachable(e.message ?: e::class.java.simpleName)
@@ -399,16 +401,8 @@ class GeckoClient(
             return source.readByteArray()
         }
 
-        private fun buildClient(network: Network?): OkHttpClient =
-            OkHttpClient.Builder().apply {
-                if (network != null) {
-                    socketFactory(network.socketFactory)
-                    // socketFactory alone still resolves hostnames via the default network.
-                    dns(object : Dns {
-                        override fun lookup(hostname: String) = network.getAllByName(hostname).toList()
-                    })
-                }
-            }.build()
+        private fun buildClient(network: Route?): OkHttpClient =
+            OkHttpClient.Builder().apply { if (network != null) boundTo(network) }.build()
     }
 }
 
