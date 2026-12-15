@@ -113,12 +113,13 @@ class SavedRegistrationTest {
     }
 
     @Test
-    fun visitor_savedAnswerWithBadSignature_hostile() {
+    fun visitor_savedAnswerWithBadSignature_notSaved_soTheCallerFetchesAgain() {
+        // App storage, not the network: a key change or corruption isn't evidence against the network (F6).
         val forged = sign(record(), otherKey)
         val report = checkSaved(target, listOf(cert()), store.accounts(), { forged }, source, serverKey.public, now)
 
-        assertTrue((report.checks.single() as PinCheck.Rejected).hostile)
-        assertTrue((decideOn(report) as Decision.Block).hostile)
+        assertEquals(MissingCause.NOT_SAVED, (report.checks.single() as PinCheck.Missing).cause)
+        assertTrue(decideOn(report) is Decision.NeedAccount)
     }
 
     @Test

@@ -635,6 +635,10 @@ class VerificationViewModel(
         }
     }
 
+    private fun verifies(saved: SavedRealmAnswer): Boolean = runCatching {
+        RealmAnswer.verify(java.util.Base64.getDecoder().decode(saved.answerBase64), saved.realm, mapServer.publicKey())
+    }.isSuccess
+
     /** Saves verified realm answers (realm to the answer's bytes). */
     private fun saveRealmAnswers(answers: Map<String, ByteArray>, via: String) {
         val cache = registrationCache ?: return
@@ -662,7 +666,8 @@ class VerificationViewModel(
         if (registrationCache == null) return
         val now = clock.millis()
         val due = realms.map { it.lowercase() }.distinct().filter { realm ->
-            force || savedRealmAnswers.none { it.realm == realm && now - it.fetchedAt < REALM_ANSWER_REFRESH_AFTER.toMillis() }
+            // A saved answer that no longer verifies (e.g. after a map-key change) is due at once.
+            force || savedRealmAnswers.none { it.realm == realm && now - it.fetchedAt < REALM_ANSWER_REFRESH_AFTER.toMillis() && verifies(it) }
         }
         if (due.isEmpty()) return
         val client = mapServer.realmClient(realmNetwork)

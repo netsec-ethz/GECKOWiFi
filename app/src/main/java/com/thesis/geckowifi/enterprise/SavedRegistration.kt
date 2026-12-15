@@ -113,8 +113,10 @@ fun checkSaved(
                     try {
                         RealmAnswer.verify(it, realm, serverKey)
                     } catch (e: GeoPkiVerificationException) {
-                        // App-private storage, so tampering or a key change; never use it.
-                        return@map PinCheck.Rejected(m, "the saved answer for $realm doesn't verify: ${e.message}", hostile = true)
+                        // Never used. It came from the app's own storage, not from this network, so it says
+                        // nothing about the network (a key change after an update, corrupted storage): treated
+                        // as not saved, so onboarding or the next refresh fetches it again and a live answer decides.
+                        return@map PinCheck.Missing(m, "the saved answer for $realm doesn't verify any more (${e.message})", MissingCause.NOT_SAVED)
                     }
                 }
                 when (val check = answer?.let { visitorCheck(m, it, now) }) {

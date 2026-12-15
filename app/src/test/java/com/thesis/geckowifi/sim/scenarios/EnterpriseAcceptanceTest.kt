@@ -322,25 +322,118 @@ class EnterpriseAcceptanceTest {
 
     // ---- saved data tampered ----
 
+    /**
+     * Finding F6 (fixed): a saved realm answer that no longer verifies comes from
+     * the app's storage, not the network, so it is treated as not saved: the
+     * tap onboards for the record (the saved lookup was still current, so no
+     * refresh ran) and saves it; the next tap needs no onboarding.
+     */
     @Test
-    fun `E12 warm start with a tampered saved realm answer - rejected as hostile, no password`() = acceptance(mobileData = true) {
+    fun `E12 warm start with a saved realm answer that no longer verifies - fetched again, connected, no warning`() = acceptance(mobileData = true) {
         given { Campus(this).apply { genuineAp(); homeRecord() }; accounts.save(VISITOR, "pw") }
         whenUser {
             opensApp()
-            val saved = registrationCache.realmAnswers().single()
-            val bytes = java.util.Base64.getDecoder().decode(saved.answerBase64)
-            bytes[bytes.size / 2] = (bytes[bytes.size / 2].toInt() xor 0x01).toByte()
-            registrationCache.saveRealmAnswer(saved.copy(answerBase64 = java.util.Base64.getEncoder().encodeToString(bytes)))
+            breakSavedRealmAnswer()
             restartsApp()
-            map.behaviour = MapBehaviour.Unreachable // no fresh answer to fall back on
+            opensApp()
+            tapsNetwork(SSID, GENUINE_BSSID)
+        }
+        then {
+            verdict shouldBe VERIFIED
+            sessions.size shouldBe 1
+            warningShown shouldBe false
+        }
+        whenUser { tapsNetwork(SSID, GENUINE_BSSID) }
+        then {
+            verdict shouldBe VERIFIED
+            sessions.size shouldBe 1
+        }
+    }
+
+    /** A refresh with the map reachable replaces a saved realm answer that no longer verifies, so the tap needs no onboarding. */
+    @Test
+    fun `E12 a refresh fetches a saved realm answer that no longer verifies again`() = acceptance(mobileData = true) {
+        given { Campus(this).apply { genuineAp(); homeRecord() }; accounts.save(VISITOR, "pw") }
+        whenUser {
+            opensApp()
+            breakSavedRealmAnswer()
+            restartsApp()
+            opensApp()
+            refreshes()
+            tapsNetwork(SSID, GENUINE_BSSID)
+        }
+        then {
+            verdict shouldBe VERIFIED
+            sessions shouldBe emptyList()
+        }
+    }
+
+    /** Same, map unreachable everywhere: onboarding can't fetch it either; no password, and no warning (it was a false alarm). */
+    @Test
+    fun `E12 a saved realm answer that no longer verifies, map unreachable - not confirmed, no warning`() = acceptance(mobileData = true) {
+        given { Campus(this).apply { genuineAp(); homeRecord() }; accounts.save(VISITOR, "pw") }
+        whenUser {
+            opensApp()
+            breakSavedRealmAnswer()
+            restartsApp()
+            map.behaviour = MapBehaviour.Unreachable
             opensApp()
             tapsNetwork(SSID, GENUINE_BSSID)
         }
         then {
             installs shouldBe emptyList()
-            verdict shouldBe CONFLICT
-            reasonContains("the saved answer for homeuni.test doesn't verify")
+            expect("no conflict", verdict != CONFLICT)
+            warningShown shouldBe false
+            sessions.size shouldBe 1 // it tried onboarding for the record
         }
+    }
+
+    // ---- warm start where the network has no GECKO onboarding (production eduroam) ----
+
+    /** The saved registration (and realm answer) is all a phone needs: onboarding is never tried. */
+    @Test
+    fun `E10b warm start without GECKO onboarding on the network, local and visitor - connected`() {
+        for (identity in listOf(LOCAL_USER, VISITOR)) acceptance(mobileData = true) {
+            given {
+                val campus = Campus(this)
+                campus.homeRecord()
+                campus.genuineAp(radius = campus.genuineRadius().let { com.thesis.geckowifi.sim.enterprise.SimRadius(it.serverFor, onboardingServer = null) })
+                accounts.save(identity, "pw")
+            }
+            whenUser { opensApp(); tapsNetwork(SSID, GENUINE_BSSID) }
+            then {
+                expect("$identity: verified", verdict == VERIFIED)
+                sessions shouldBe emptyList()
+            }
+        }
+    }
+
+    /** The saved registration is from the morning: too old, and onboarding isn't offered. No password, no warning. */
+    @Test
+    fun `E10c saved registration too old and no GECKO onboarding - onboarding failed, no password`() = acceptance(mobileData = true) {
+        given {
+            val campus = Campus(this)
+            campus.genuineAp(radius = campus.genuineRadius().let { com.thesis.geckowifi.sim.enterprise.SimRadius(it.serverFor, onboardingServer = null) })
+            accounts.save(LOCAL_USER, "pw")
+        }
+        whenUser {
+            opensApp()
+            map.behaviour = MapBehaviour.Unreachable
+            timePasses(Duration.ofHours(3))
+            tapsNetwork(SSID, GENUINE_BSSID)
+        }
+        then {
+            installs shouldBe emptyList()
+            failure shouldBe CheckFailure.ONBOARDING_FAILED
+            warningShown shouldBe false
+        }
+    }
+
+    private fun SimWorld.breakSavedRealmAnswer() {
+        val saved = registrationCache.realmAnswers().single()
+        val bytes = java.util.Base64.getDecoder().decode(saved.answerBase64)
+        bytes[bytes.size / 2] = (bytes[bytes.size / 2].toInt() xor 0x01).toByte()
+        registrationCache.saveRealmAnswer(saved.copy(answerBase64 = java.util.Base64.getEncoder().encodeToString(bytes)))
     }
 
     // ---- accounts ----
