@@ -1,0 +1,225 @@
+package com.thesis.geckowifi.sim.world
+
+import com.thesis.geckowifi.data.local.InMemoryHistoryStore
+import com.thesis.geckowifi.data.local.InMemoryRegistrationCache
+import com.thesis.geckowifi.data.local.InMemoryTrustPreferenceStore
+import com.thesis.geckowifi.data.local.InMemoryVerdictStore
+import com.thesis.geckowifi.data.model.VerificationState
+import com.thesis.geckowifi.discovery.RedirectProbeSource
+import com.thesis.geckowifi.network.ScannedNetwork
+import com.thesis.geckowifi.sim.clock.MutableClock
+import com.thesis.geckowifi.sim.location.SimLocation
+import com.thesis.geckowifi.sim.map.SimMapServer
+import com.thesis.geckowifi.sim.net.Decision
+import com.thesis.geckowifi.sim.net.RoutePolicy
+import com.thesis.geckowifi.sim.net.SimRoute
+import com.thesis.geckowifi.sim.net.VirtualNetwork
+import com.thesis.geckowifi.sim.portal.SimConnectivityCheck
+import com.thesis.geckowifi.sim.portal.SimInterceptor
+import com.thesis.geckowifi.sim.portal.SimPortalServer
+import com.thesis.geckowifi.sim.record.Invariants
+import com.thesis.geckowifi.sim.record.Recorder
+import com.thesis.geckowifi.sim.wifi.SimAccessPoint
+import com.thesis.geckowifi.sim.wifi.SimWifi
+import com.thesis.geckowifi.ui.CheckDetail
+import com.thesis.geckowifi.ui.VerificationViewModel
+import com.thesis.geckowifi.verification.CertProbe
+import com.thesis.geckowifi.verification.DecisionCache
+import com.thesis.geckowifi.verification.GeoQueryEncoder
+import kotlinx.coroutines.DelicateCoroutinesApi
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExecutorCoroutineDispatcher
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.newSingleThreadContext
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import okhttp3.tls.HeldCertificate
+import java.io.Closeable
+import java.security.cert.X509Certificate
+import java.time.Duration
+import java.time.Instant
+
+/**
+ * One simulated world: the internet ([net]) with the map server and Android's
+ * connectivity check on it, access points, portals, the device (WiFi,
+ * location, mobile data or not), one clock, and the real
+ * [VerificationViewModel] wired to all of it.
+ *
+ * The ViewModel runs on its own "main" thread ([Dispatchers.setMain]); user
+ * actions are called on it like the UI would, and return once the ViewModel
+ * is idle again (with a real-time timeout, so a hang fails the test).
+ */
+@OptIn(ExperimentalCoroutinesApi::class, DelicateCoroutinesApi::class)
+class SimWorld(
+    /** A phone with mobile data; false = the WiFi-only lab tablet. */
+    val mobileData: Boolean = true,
+    start: Instant = Instant.parse("2026-12-15T12:00:00Z")
+) : Closeable {
+
+    private val closeables = ArrayList<Closeable>()
+    private fun <T : Closeable> owned(c: T): T = c.also { closeables += it }
+
+    val clock = MutableClock(start)
+    val net = VirtualNetwork()
+
+    val map: SimMapServer = owned(SimMapServer(clock).start()).also { net.host(MAP_HOST, it.endpoint) }
+    private val connectivityCheck = owned(SimConnectivityCheck().start())
+        .also { net.host(SimConnectivityCheck.HOST, it.endpoint, port = 80) }
+
+    val cellular: SimRoute? = if (mobileData) net.route("cellular") else null
+
+    /** The device's default network: mobile data, or none (a tablet before any login). */
+    val defaultRoute: SimRoute = cellular ?: net.route("no default network", RoutePolicy.OFFLINE)
+
+    val wifi = SimWifi(cellular)
+
+    /** For the invariants: the routes that are never the network under test. */
+    val invariantContext: Invariants.Context
+        get() = Invariants.Context(setOfNotNull(cellular?.name, defaultRoute.name), MAP_HOST)
+    val location = SimLocation(clock)
+
+    /** The app's view of the map server: by name, unbound clients over [defaultRoute]. */
+    val mapServer = map.mapServer(defaultRoute, baseUrl = MAP_URL)
+
+    // ---- building the world ----
+
+    /** A portal site for [host] presenting [certificate], started and owned by the world (not yet on any network). */
+    fun portal(name: String, host: String, certificate: HeldCertificate, vararg chain: X509Certificate): SimPortalServer =
+        owned(SimPortalServer(name, host, certificate, *chain).start())
+
+    /** An openNDS-like interceptor that sends every plain-HTTP request to [portalUrl]. */
+    fun interceptor(portalUrl: String, name: String = "openNDS"): SimInterceptor =
+        owned(SimInterceptor(portalUrl, name).start())
+
+    fun accessPoint(ssid: String, bssid: String, policy: RoutePolicy, capabilities: String = "[ESS]"): SimAccessPoint =
+        wifi.add(SimAccessPoint(ssid, bssid, net, policy, capabilities))
+
+    // ---- the app ----
+
+    private val main: ExecutorCoroutineDispatcher = newSingleThreadContext("sim-main").also { Dispatchers.setMain(it) }
+    private val mainThread: Thread = runBlocking(main) { Thread.currentThread() }
+
+    val history = InMemoryHistoryStore()
+    val verdicts = InMemoryVerdictStore()
+    val registrationCache = InMemoryRegistrationCache()
+
+    @Volatile private var built: VerificationViewModel? = null
+
+    /** The app, built on first use (on the main thread, like an Activity's ViewModel). */
+    val app: VerificationViewModel
+        get() = built ?: synchronized(this) { built ?: onMain { buildApp() }.also { built = it } }
+
+    private fun buildApp(): VerificationViewModel =
+            VerificationViewModel(
+                networkObserver = wifi,
+                locationProvider = location,
+                certProbe = CertProbe(),
+                decisionCache = DecisionCache(clock = clock::millis),
+                geoQueryEncoder = GeoQueryEncoder(),
+                historyStore = history,
+                trustPreferences = InMemoryTrustPreferenceStore(),
+                hopSource = RedirectProbeSource(clock = clock::millis),
+                verdictStore = verdicts,
+                registrationCache = registrationCache,
+                mapServer = mapServer,
+                clock = clock,
+                showDemoNetworks = false,
+                joinLookupDelaysMs = emptyList()
+            )
+
+    /** Runs [block] on the app's main thread; directly if already there (a nested runBlocking would deadlock). */
+    fun <T> onMain(block: () -> T): T =
+        if (Thread.currentThread() === mainThread) block() else runBlocking(main) { block() }
+
+    /** Waits (real time) until the app has finished what it started. */
+    fun awaitIdle(timeoutMs: Long = 15_000) {
+        val until = System.currentTimeMillis() + timeoutMs
+        var idleReads = 0
+        while (idleReads < 2) {
+            val busy = onMain { app.isRefreshing || app.activeCheck != null }
+            idleReads = if (busy) 0 else idleReads + 1
+            check(System.currentTimeMillis() < until) { "the app is still busy after $timeoutMs ms" }
+            if (busy) Thread.sleep(10)
+        }
+    }
+
+    // ---- user actions and world events: one recorded episode each ----
+
+    val recorder = Recorder()
+
+    /** Runs [action] as one episode of the recording, then waits for the app to be idle. */
+    fun <T> episode(name: String, action: () -> T): T {
+        val mark = recorder.mark(net, map, wifi, onMain { app.checks.size })
+        val result = action()
+        awaitIdle()
+        onMain {
+            recorder.close(name, mark, clock.millis(), net, map, wifi, app.checks, Recorder.AppState(
+                current = app.current, pendingWarning = app.pendingWarning, pendingNotice = app.pendingNotice,
+                certLookup = app.certLookup, savedLookupFetchedAt = app.savedLookup?.fetchedAt,
+                registeredHere = app.registeredHere.map { it.certificateId }
+            ))
+        }
+        return result
+    }
+
+    /** The user opens the app and grants location: it scans and looks the place up. */
+    fun opensApp() = episode("opens the app") { onMain { app.onPermissionResult(true) } }
+
+    fun refreshes() = episode("refreshes") { onMain { app.refresh(userInitiated = true) } }
+
+    /** The user taps the network [ssid] (the access point [bssid], if given) in the list; returns the check it gave. */
+    fun tapsNetwork(ssid: String, bssid: String? = null): CheckDetail? = episode("taps $ssid${bssid?.let { " ($it)" } ?: ""}") {
+        val network = onMain {
+            app.scannedNetworks.filterIsInstance<ScannedNetwork.Real>()
+                .firstOrNull { it.ssid == ssid && (bssid == null || it.bssid.equals(bssid, ignoreCase = true)) }
+        } ?: error("$ssid${bssid?.let { " ($it)" } ?: ""} isn't in the app's list: ${onMain { app.scannedNetworks.map { it.ssid } }}")
+        onMain { app.startCheck(network) }
+    }.let { recorder.episodes.last().checks.lastOrNull() }
+
+    fun disconnects() = episode("disconnects") { onMain { app.disconnect() } }
+
+    fun timePasses(by: Duration) = episode("$by passes") { clock.advance(by) }
+
+    fun deviceMovesTo(latitude: Double, longitude: Double, accuracyMeters: Float = 10f) =
+        episode("device moves to $latitude, $longitude") { location.moveTo(latitude, longitude, accuracyMeters) }
+
+    /** The map changes (and is released when the app next asks). */
+    fun mapChanges(change: SimMapServer.() -> Unit) = episode("the map changes") { map.change() }
+
+    // ---- what the app shows ----
+
+    val verdict: VerificationState? get() = onMain { app.current?.result?.state }
+    val reason: String? get() = onMain { app.current?.result?.reason }
+
+    /** Whether the full-screen warning is up. */
+    val warningShown: Boolean get() = onMain { app.pendingWarning != null }
+
+    override fun close() {
+        Dispatchers.resetMain()
+        main.close()
+        closeables.asReversed().forEach { runCatching { it.close() } }
+    }
+
+    companion object {
+        const val MAP_HOST = "map.gecko.test"
+        const val MAP_URL = "http://$MAP_HOST:1234"
+
+        /**
+         * A portal network before login, as openNDS does it: the map server and
+         * the portal reachable (walled garden), every other plain-HTTP request
+         * answered by [interceptor], everything else refused. [portalSites]
+         * maps hostnames to the sites this AP's DNS points them at.
+         */
+        fun walledGarden(interceptor: SimInterceptor, vararg portalSites: Pair<String, SimPortalServer>): RoutePolicy =
+            RoutePolicy.Builder().apply {
+                allow(MAP_HOST)
+                for ((host, site) in portalSites) {
+                    send(host, port = 80, to = site.httpEndpoint)
+                    send(host, port = 443, to = site.httpsEndpoint)
+                }
+                send("*", port = 80, to = interceptor.endpoint)
+                otherwise(Decision.Refused)
+            }.build()
+    }
+}
