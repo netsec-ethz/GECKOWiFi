@@ -26,6 +26,7 @@ import com.thesis.geckowifi.ui.VerificationViewModel
 import com.thesis.geckowifi.verification.CertProbe
 import com.thesis.geckowifi.verification.DecisionCache
 import com.thesis.geckowifi.verification.GeoQueryEncoder
+import com.thesis.geckowifi.verification.currentAt
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExecutorCoroutineDispatcher
@@ -156,7 +157,9 @@ class SimWorld(
         onMain {
             recorder.close(name, mark, clock.millis(), net, map, wifi, app.checks, Recorder.AppState(
                 current = app.current, pendingWarning = app.pendingWarning, pendingNotice = app.pendingNotice,
-                certLookup = app.certLookup, savedLookupFetchedAt = app.savedLookup?.fetchedAt,
+                certLookup = app.certLookup,
+                saved = app.savedLookup?.let { Recorder.Saved(it.fetchedAt, it.currentAt, it.lat, it.lng, it.radiusMeters) },
+                registrationsSavedAt = app.registrationsSavedAt,
                 registeredHere = app.registeredHere.map { it.certificateId }
             ))
         }
@@ -179,8 +182,31 @@ class SimWorld(
 
     fun disconnects() = episode("disconnects") { onMain { app.disconnect() } }
 
+    /** The device joins [ap] itself, through Android settings (with its password, if it has one). */
+    fun deviceJoins(ap: SimAccessPoint) = episode("device joins $ap in Android settings") { wifi.deviceJoins(ap) }
+
+    fun deviceLeaves() = episode("device leaves its WiFi") { wifi.deviceLeaves() }
+
+    /** The user clears GECKO's saved data in Settings. */
+    fun clearsSavedData() = episode("clears saved data") { onMain { app.clearSavedData() } }
+
+    /**
+     * The app is closed and started again: a new ViewModel on the same stores
+     * (verdicts, history, saved answers), as after Android killed the process.
+     */
+    fun restartsApp() = episode("restarts the app") {
+        wifi.forgetWatchers()
+        onMain { built = buildApp() }
+    }
+
     fun timePasses(by: Duration) = episode("$by passes") { clock.advance(by) }
 
+    /**
+     * The device moves. The app learns it only at its next update (opening,
+     * refresh, the 5-minute upkeep while visible): a check judges with the
+     * app's last fix, so follow this with [opensApp] or [refreshes] unless the
+     * stale position is the point.
+     */
     fun deviceMovesTo(latitude: Double, longitude: Double, accuracyMeters: Float = 10f) =
         episode("device moves to $latitude, $longitude") { location.moveTo(latitude, longitude, accuracyMeters) }
 

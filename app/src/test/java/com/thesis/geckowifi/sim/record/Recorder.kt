@@ -23,9 +23,15 @@ class Recorder {
         val pendingWarning: String?,
         val pendingNotice: String?,
         val certLookup: LookupStatus?,
-        val savedLookupFetchedAt: Long?,
+        /** The saved map answer, if any. */
+        val saved: Saved?,
+        /** Set while the list shows the saved answer instead of a live one. */
+        val registrationsSavedAt: Long?,
         val registeredHere: List<String>
     )
+
+    /** A saved map answer: when fetched, when last known current, and the circle it covers. */
+    data class Saved(val fetchedAt: Long, val currentAt: Long, val lat: Double, val lng: Double, val radiusMeters: Int)
 
     data class Episode(
         val index: Int,
@@ -43,9 +49,13 @@ class Recorder {
 
         override fun toString(): String = buildString {
             append("#$index $name: ")
-            append(checks.joinToString { "${it.ssid}/${it.bssid} ${it.result.state} (${it.result.reason})" }.ifEmpty { "no check" })
+            append(checks.joinToString {
+                "${it.ssid}/${it.bssid} ${it.result.state} (${it.result.reason})" +
+                    (it.result.savedAt?.let { at -> " [saved answer from $at, check at ${it.lat}, ${it.lng} r ${it.radiusMeters} m]" } ?: "")
+            }.ifEmpty { "no check" })
             append("; ${traffic.size} connections, ${mapAnswers.size} map answers")
             mapAnswers.map { it.behaviour }.filter { it != MapBehaviour.Honest }.distinct().takeIf { it.isNotEmpty() }?.let { append(" $it") }
+            after.saved?.let { append("; saved answer: ${it.radiusMeters} m, fetched at ${it.fetchedAt}") }
         }
     }
 
@@ -65,7 +75,8 @@ class Recorder {
         index = episodes.size,
         name = name,
         at = at,
-        checks = checksNewestFirst.take(checksNewestFirst.size - mark.checks).reversed(),
+        // After a restart the list is what the store restored: nothing new was published.
+        checks = checksNewestFirst.take((checksNewestFirst.size - mark.checks).coerceAtLeast(0)).reversed(),
         traffic = net.traffic.drop(mark.traffic),
         mapAnswers = map.served.drop(mark.served),
         joins = wifi.joins.drop(mark.joins),

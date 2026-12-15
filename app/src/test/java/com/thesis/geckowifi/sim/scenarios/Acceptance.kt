@@ -4,7 +4,11 @@ import com.thesis.geckowifi.data.model.VerificationState
 import com.thesis.geckowifi.sim.record.Invariants
 import com.thesis.geckowifi.sim.record.Recorder
 import com.thesis.geckowifi.sim.world.SimWorld
+import com.thesis.geckowifi.discovery.ObservedHop
 import com.thesis.geckowifi.ui.CheckDetail
+import com.thesis.geckowifi.ui.CheckFailure
+import com.thesis.geckowifi.ui.VerificationViewModel
+import com.thesis.geckowifi.verification.HopVerdict
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 
@@ -63,6 +67,21 @@ class Outcome(val world: SimWorld) {
     val lastCheck: CheckDetail
         get() = recording.episodes.lastOrNull { it.checks.isNotEmpty() }?.checks?.last()
             ?: throw AssertionError("no check was published\n${recording.summary()}")
+
+    /** The check's hops with their verdicts, in order. */
+    val hops: List<HopVerdict> get() = lastCheck.hops
+
+    /** The hop that made the check a CONFLICT, if one did. */
+    val conflictingHop: ObservedHop? get() = hops.firstOrNull { it.result?.state == VerificationState.CONFLICT }?.hop
+
+    /** Why the last check failed, if it did (couldn't join, portal broke, location too poor). */
+    val failure: CheckFailure? get() = lastCheck.failure
+
+    /** Whether the last check judged with a saved map answer. */
+    val usedSavedAnswer: Boolean get() = lastCheck.result.savedAt != null
+
+    /** Reads the app's state on its main thread. */
+    fun <T> inApp(read: VerificationViewModel.() -> T): T = world.onMain { world.app.read() }
 
     /** Where the checked portal's HTTPS hops presented which key (SPKI hashes). */
     val presentedKeys: List<String> get() = lastCheck.hops.mapNotNull { it.hop.presentedSpkiHash }

@@ -5,6 +5,7 @@ import com.thesis.geckowifi.sim.map.MapBehaviour
 import com.thesis.geckowifi.sim.map.SimMapServer
 import com.thesis.geckowifi.sim.net.Decision
 import com.thesis.geckowifi.verification.LookupStatus
+import com.thesis.geckowifi.enterprise.SAVED_REGISTRATION_MAX_AGE
 import java.time.Duration
 
 /**
@@ -28,7 +29,7 @@ object Invariants {
         recording.episodes.flatMap { episode ->
             listOf(
                 ::boundRequestsStayBound, ::failedProofNeverPaperedOver, ::unreachableNeverWarns,
-                ::onlyContradictionsWarn, ::noCachedVerdictAcrossJoins, ::savedAnswersOnlyWhileFresh
+                ::onlyContradictionsWarn, ::noCachedVerdictAcrossJoins, ::savedAnswersOnlyWhereTheyApply
             ).flatMap { it(recording, episode, context) }
         }
 
@@ -106,12 +107,37 @@ object Invariants {
             .filter { c -> episode.traffic.none { it.route == "wifi:${c.ssid}/${c.bssid}" && it.decision is Decision.To } }
             .map { Violation("8 no cached verdict across joins", episode, "${it.ssid}/${it.bssid} judged without contacting it") }
 
-    /** 9. Saved answers only while they apply: never older than two hours. */
-    fun savedAnswersOnlyWhileFresh(recording: Recorder, episode: Recorder.Episode, context: Context): List<Violation> =
-        episode.checks.filter { c -> c.result.savedAt?.let { episode.at - it > SAVED_ANSWER_MAX_AGE.toMillis() } == true }
-            .map { Violation("9 saved answers only while fresh", episode, "${it.ssid} used an answer saved ${Duration.ofMillis(episode.at - it.result.savedAt!!)} ago") }
+    /**
+     * 9. Saved answers only where they apply: a check that judged with saved
+     * data used an answer last known current at most two hours earlier
+     * (fetched, or confirmed unchanged against the map head), whose circle
+     * contains the whole circle of the check.
+     */
+    fun savedAnswersOnlyWhereTheyApply(recording: Recorder, episode: Recorder.Episode, context: Context): List<Violation> =
+        episode.checks.filter { it.result.savedAt != null }.mapNotNull { c ->
+            val saved = episode.after.saved
+                ?: return@mapNotNull Violation("9 saved answers only where they apply", episode, "${c.ssid} used a saved answer the app no longer has")
+            val age = Duration.ofMillis(episode.at - saved.currentAt)
+            val reach = distanceMeters(saved.lat, saved.lng, c.lat, c.lng) + c.radiusMeters
+            when {
+                age > SAVED_ANSWER_MAX_AGE ->
+                    Violation("9 saved answers only where they apply", episode, "${c.ssid} used an answer last current $age ago")
+                reach > saved.radiusMeters + 0.5 ->
+                    Violation("9 saved answers only where they apply", episode,
+                        "${c.ssid} used an answer for ${saved.radiusMeters} m around its place for a check reaching ${reach.toInt()} m from it")
+                else -> null
+            }
+        }
 
-    private val SAVED_ANSWER_MAX_AGE: Duration = Duration.ofHours(2)
+    private val SAVED_ANSWER_MAX_AGE: Duration = SAVED_REGISTRATION_MAX_AGE
+
+    private fun distanceMeters(lat1: Double, lng1: Double, lat2: Double, lng2: Double): Double {
+        val p1 = Math.toRadians(lat1)
+        val p2 = Math.toRadians(lat2)
+        val h = Math.sin((p2 - p1) / 2).let { it * it } +
+            Math.cos(p1) * Math.cos(p2) * Math.sin(Math.toRadians(lng2 - lng1) / 2).let { it * it }
+        return 2 * 6_371_000.0 * Math.asin(Math.sqrt(h))
+    }
 
     /** An answer that must fail verification (a validly signed replay isn't one). */
     val MapBehaviour.isForged: Boolean

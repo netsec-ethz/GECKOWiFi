@@ -95,6 +95,12 @@ class SimWifi(private val cellular: Route?) : WifiEnvironment {
         deviceWatchers.forEach { it(ap.ssid) }
     }
 
+    /** Drops the app's watchers, when the app is restarted (the old one is gone). */
+    fun forgetWatchers() {
+        deviceWatchers.clear()
+        internetWatchers.clear()
+    }
+
     fun deviceLeaves() {
         device = null
         deviceWatchers.forEach { it(null) }

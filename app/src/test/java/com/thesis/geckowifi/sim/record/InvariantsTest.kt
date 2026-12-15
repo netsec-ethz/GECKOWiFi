@@ -47,8 +47,18 @@ class InvariantsTest {
     @Test fun `8 - a verdict without contacting the network is caught`() = assertBroken("8",
         episode(check(VerificationState.VERIFIED)))
 
-    @Test fun `9 - a three hour old saved answer is caught`() = assertBroken("9",
-        episode(check(VerificationState.VERIFIED, savedAt = NOW - 3 * 3_600_000L), traffic = listOf(wifi("login.test"))))
+    @Test fun `9 - an answer last current three hours ago is caught`() = assertBroken("9",
+        episode(check(VerificationState.VERIFIED, savedAt = NOW - 3 * 3_600_000L), traffic = listOf(wifi("login.test")),
+            saved = Recorder.Saved(NOW - 3 * 3_600_000L, NOW - 3 * 3_600_000L, 47.0, 8.0, 253)))
+
+    @Test fun `9 - an answer fetched three hours ago but confirmed an hour ago is fine`() =
+        assertEquals(emptyList<Invariants.Violation>(), violations(
+            episode(check(VerificationState.VERIFIED, savedAt = NOW - 3 * 3_600_000L), traffic = listOf(wifi("login.test")),
+                saved = Recorder.Saved(NOW - 3 * 3_600_000L, NOW - 3_600_000L, 47.0, 8.0, 253))))
+
+    @Test fun `9 - an answer used outside its circle is caught`() = assertBroken("9",
+        episode(check(VerificationState.VERIFIED, savedAt = NOW - 60_000L), traffic = listOf(wifi("login.test")),
+            saved = Recorder.Saved(NOW - 60_000L, NOW - 60_000L, 47.0, 8.0 + 0.002, 50)))
 
     // ---- helpers ----
 
@@ -80,13 +90,14 @@ class InvariantsTest {
         check: CheckDetail,
         traffic: List<VirtualNetwork.Connection> = emptyList(),
         served: List<MapBehaviour> = emptyList(),
-        warning: Boolean = false
+        warning: Boolean = false,
+        saved: Recorder.Saved? = null
     ): (Recorder) -> Unit = { recorder ->
         recorder.episodes += Recorder.Episode(
             index = 0, name = "taps Net", at = NOW, checks = listOf(check), traffic = traffic,
             mapAnswers = served.map { SimMapServer.Served(SimMapServer.Api.QUERY, "/v1/query?c", it, 0) },
             joins = emptyList(),
-            after = Recorder.AppState(check, if (warning) check.id else null, null, LookupStatus.OK, null, emptyList())
+            after = Recorder.AppState(check, if (warning) check.id else null, null, LookupStatus.OK, saved, null, emptyList())
         )
     }
 
