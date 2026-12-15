@@ -137,14 +137,12 @@ class PortalRulesTest {
     }
 
     /**
-     * Fail-closed by design (`verifyPortalHops`: an HTTPS hop whose TLS
-     * connection failed is judged as presenting no key): the genuine
-     * operator's portal being down raises a warning. An attacker gains
-     * nothing from it, but it is a false alarm for the user. Open question for
-     * the thesis, see hermetic-notes 9.2.
+     * Finding F2 (fixed): a refused HTTPS connection on the registered domain
+     * used to be judged as "no key presented", a CONFLICT and a false alarm
+     * for a broken genuine portal. Nothing answered, so no browser can load it either.
      */
     @Test
-    fun `P7 the registered portal's HTTPS refused is a conflict (no key presented)`() = onBothDevices {
+    fun `P7 the registered portal's HTTPS refused is unreachable (portal failed), no warning`() = onBothDevices {
         given {
             val airport = airport()
             airport.accessPoint(BROKEN_BSSID, Airport.PORTAL_URL) {
@@ -154,10 +152,26 @@ class PortalRulesTest {
         }
         whenUser { opensApp(); tapsNetwork(SSID, BROKEN_BSSID) }
         then {
+            verdict shouldBe UNREACHABLE
+            failure shouldBe CheckFailure.PORTAL_FAILED
+            warningShown shouldBe false
+        }
+    }
+
+    /** Something answered but no key came (here: a timeout): still judged as "no key presented". */
+    @Test
+    fun `P7 the registered portal's HTTPS timing out is still a conflict`() = onBothDevices {
+        given {
+            val airport = airport()
+            airport.accessPoint(BROKEN_BSSID, Airport.PORTAL_URL) {
+                send(PORTAL_HOST, port = 80, to = airport.genuinePortal.httpEndpoint)
+                blackhole(PORTAL_HOST, port = 443)
+            }
+        }
+        whenUser { opensApp(); tapsNetwork(SSID, BROKEN_BSSID) }
+        then {
             verdict shouldBe CONFLICT
-            warningShown shouldBe true
             conflictingHop?.url?.substringBefore('?') shouldBe "https://$PORTAL_HOST/"
-            expect("the hop failed rather than presenting a key", hops.single { it.hop.isHttps }.hop.error != null)
         }
     }
 
@@ -282,8 +296,9 @@ class PortalRulesTest {
         }
     }
 
+    /** Finding F1 (fixed): the check waits for the lookup after the join instead of being skipped. */
     @Test
-    fun `P11 on the tablet without any saved answer, a password network it joins is not checked (gap)`() = acceptance(mobileData = false) {
+    fun `P11 on the tablet without any saved answer, a password network it joins is checked after the lookup`() = acceptance(mobileData = false) {
         lateinit var clone: SimAccessPoint
         given {
             val loungeKey = TestPki.server(LOUNGE_PORTAL)
@@ -297,9 +312,19 @@ class PortalRulesTest {
         }
         whenUser { opensApp(); deviceJoins(clone) }
         then {
-            // The check runs only for SSIDs the last lookup knew; the tablet had none before joining.
-            expect("no check of the lounge", recording.episodes.flatMap { it.checks }.none { it.ssid == LOUNGE_SSID })
-            warningShown shouldBe false
+            recording.episodes.flatMap { it.checks }.filter { it.ssid == LOUNGE_SSID }.map { it.result.state } shouldBe listOf(CONFLICT)
+            warningShown shouldBe true
+        }
+    }
+
+    @Test
+    fun `P11 an unregistered password network the tablet joins is not checked`() = acceptance(mobileData = false) {
+        lateinit var home: SimAccessPoint
+        given { airport(); home = accessPoint("Home", "aa:bb:cc:00:00:77", RoutePolicy.INTERNET, capabilities = PSK) }
+        whenUser { opensApp(); deviceJoins(home) }
+        then {
+            expect("no check of an unregistered network", recording.episodes.flatMap { it.checks }.isEmpty())
+            inApp { certLookup } shouldBe com.thesis.geckowifi.verification.LookupStatus.OK
         }
     }
 

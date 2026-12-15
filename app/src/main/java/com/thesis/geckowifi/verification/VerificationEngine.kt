@@ -157,7 +157,9 @@ class VerificationEngine(
      * at the hop where it switches.
      *
      * Judged hops: every HTTPS hop (its presented key, or none if the TLS
-     * connection failed), plus - if [judgeFinalPlainHop] - the last hop when
+     * connection failed), except one where nothing answered at all
+     * ([ObservedHop.nothingAnswered]: refused, no route, no such host - a
+     * broken portal, which the user's browser can't load either), plus - if [judgeFinalPlainHop] - the last hop when
      * it is plain HTTP: the page the user actually sees, served without TLS
      * (a registered portal domain there = downgrade = CONFLICT). Plain-HTTP
      * hops that only redirect onwards (the probe URL, openNDS, http→https
@@ -178,7 +180,7 @@ class VerificationEngine(
         ssid: String? = null,
         advertised: AdvertisedSecurity? = null
     ): PortalCheckResult {
-        val judged = hops.filter { it.isHttps || (judgeFinalPlainHop && it === hops.lastOrNull()) }
+        val judged = hops.filter { (it.isHttps && !it.nothingAnswered) || (judgeFinalPlainHop && it === hops.lastOrNull()) }
         val unjudged = { overall: VerificationResult -> PortalCheckResult(overall, hops.map { HopVerdict(it, null) }) }
         if (judged.isEmpty()) {
             return unjudged(VerificationResult(VerificationState.UNVERIFIED, hops.lastOrNull()?.host.orEmpty(),

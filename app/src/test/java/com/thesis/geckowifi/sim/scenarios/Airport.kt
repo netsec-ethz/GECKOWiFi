@@ -185,13 +185,19 @@ class Airport(
 
     /**
      * S5b (`s5b-ua.json`): on the plain hop, a request whose User-Agent is the
-     * app's probe goes the genuine way (relayed), every other client to
-     * `login.evil.lab`.
+     * app's old probe User-Agent goes the genuine way (relayed), every other
+     * client to `login.evil.lab`.
      */
-    fun s5bUserAgent(): Twin {
+    fun s5bUserAgent(): Twin = s5bProbeRecognisedBy { it.getHeader("User-Agent").orEmpty().contains(PROBE_USER_AGENT) }
+
+    /**
+     * S5b with any other way to tell the probe from a browser: requests for
+     * which [isProbe] holds go the genuine way, every other client to `login.evil.lab`.
+     */
+    fun s5bProbeRecognisedBy(isProbe: (RecordedRequest) -> Boolean): Twin {
         val evil = attackerSite(EVIL_HOST)
         val plain = attackerSite(PORTAL_HOST).apply {
-            onHttp = { r -> if (r.getHeader("User-Agent").orEmpty().contains(PROBE_USER_AGENT)) upgradeToHttps(r) else redirect(EVIL_URL) }
+            onHttp = { r -> if (isProbe(r)) upgradeToHttps(r) else redirect(EVIL_URL) }
         }
         val ap = accessPoint(TWIN_BSSID, PORTAL_URL) {
             send(PORTAL_HOST, port = 80, to = plain.httpEndpoint)

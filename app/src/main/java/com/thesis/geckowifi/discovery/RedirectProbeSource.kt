@@ -62,7 +62,8 @@ class RedirectProbeSource(
                 client.newCall(Request.Builder().url(url).header("User-Agent", USER_AGENT).build()).execute()
             } catch (e: Exception) {
                 hops += ObservedHop(index, url, scheme, host, port, source = kind,
-                    timestampMillis = clock(), error = e.message ?: e::class.java.simpleName)
+                    timestampMillis = clock(), error = e.message ?: e::class.java.simpleName,
+                    nothingAnswered = nothingAnswered(e))
                 Log.w(TAG, "hop $index $url failed", e)
                 return@withContext Discovery(Discovery.Outcome.Failed("request to $host failed: ${e.message}"), hops)
             }
@@ -105,9 +106,24 @@ class RedirectProbeSource(
     }
 
     companion object {
+        /**
+         * Whether [e] means nothing answered at all (refused, no route, no such
+         * host), as opposed to a timeout or a TLS failure. See [ObservedHop.nothingAnswered].
+         */
+        internal fun nothingAnswered(e: Throwable): Boolean =
+            generateSequence(e) { it.cause }.take(8).any {
+                it is java.net.ConnectException || it is java.net.NoRouteToHostException || it is java.net.UnknownHostException
+            }
+
         /** Same probe Android's own captive-portal detection uses. Needs DNS on the network (A forwards it). */
         const val DEFAULT_PROBE_URL = "http://connectivitycheck.gstatic.com/generate_204"
-        private const val USER_AGENT = "GECKOGuard-PortalProbe/1.0"
+        /**
+         * A browser's User-Agent (Chrome on Android), so a twin can't tell the
+         * probe from the user's browser by this header alone. Other fingerprints
+         * (headers a browser sends, timing, TLS client hello) remain: open question.
+         */
+        internal const val USER_AGENT =
+            "Mozilla/5.0 (Linux; Android 14; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
         private const val MAX_HTML_BYTES = 16L * 1024
 
         /**

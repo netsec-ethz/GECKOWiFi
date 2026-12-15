@@ -201,16 +201,32 @@ class PortalAcceptanceTest {
         }
     }
 
+    /** Finding F3 (fixed): the probe sends a browser's User-Agent, so the lab's S5b rule no longer matches it. */
     @Test
-    fun `S5b the probe is recognised by its User-Agent and sent the genuine way - missed`() = onBothDevices {
-        lateinit var twin: Airport.Twin
-        given { twin = airport().s5bUserAgent() }
+    fun `S5b a twin keyed on the old probe User-Agent sends the probe to its page too - a conflict`() = onBothDevices {
+        given { airport().s5bUserAgent() }
         whenUser { opensApp(); tapsNetwork(SSID, TWIN_BSSID) }
         then {
-            // Known limitation: the probe announces itself (User-Agent GECKOGuard-PortalProbe/1.0).
+            verdict shouldBe CONFLICT
+            warningShown shouldBe true
+        }
+    }
+
+    /**
+     * Open question (F3): the User-Agent was only the trivial fingerprint. The
+     * probe sends none of a browser's other headers, so a twin keyed on those
+     * still steers it the genuine way. Missed; stated as a limitation of a separate probe.
+     */
+    @Test
+    fun `S5b a twin that recognises the probe by its missing browser headers - missed`() = onBothDevices {
+        lateinit var twin: Airport.Twin
+        given { twin = airport().s5bProbeRecognisedBy { it.getHeader("Accept-Language") == null } }
+        whenUser { opensApp(); tapsNetwork(SSID, TWIN_BSSID) }
+        then {
             verdict shouldBe VERIFIED
             val browser = OkHttpClient.Builder().boundTo(twin.ap.route).followRedirects(false).build()
-            val sentTo = browser.newCall(Request.Builder().url("http://$PORTAL_HOST/").header("User-Agent", "Mozilla/5.0 (Linux; Android 16)").build())
+            val sentTo = browser.newCall(Request.Builder().url("http://$PORTAL_HOST/")
+                .header("User-Agent", "Mozilla/5.0 (Linux; Android 16)").header("Accept-Language", "de-CH").build())
                 .execute().use { it.header("Location") }
             sentTo shouldBe EVIL_URL
         }

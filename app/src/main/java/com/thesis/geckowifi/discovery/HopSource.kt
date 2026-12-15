@@ -27,7 +27,15 @@ data class ObservedHop(
     val certificateSubject: String? = null,
     val source: HopSource.Kind,
     val timestampMillis: Long,
-    val error: String? = null
+    val error: String? = null,
+    /**
+     * The request failed because nothing answered: connection refused, no
+     * route, or the name doesn't resolve. Unlike a timeout or a failed TLS
+     * handshake (something answered, maybe only differently for this probe),
+     * the user's browser can't load anything there either, so such a hop is
+     * not judged: a broken portal, not a hostile one.
+     */
+    val nothingAnswered: Boolean = false
 ) {
     val isHttps: Boolean get() = scheme.equals("https", ignoreCase = true)
 }

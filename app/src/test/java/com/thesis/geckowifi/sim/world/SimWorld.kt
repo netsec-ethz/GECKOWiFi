@@ -126,7 +126,8 @@ class SimWorld(
                 mapServer = mapServer,
                 clock = clock,
                 showDemoNetworks = false,
-                joinLookupDelaysMs = emptyList()
+                // As on a device (3 s, 10 s, 30 s), without the waiting: one lookup right after a join.
+                joinLookupDelaysMs = listOf(0L)
             )
 
     /** Runs [block] on the app's main thread; directly if already there (a nested runBlocking would deadlock). */
@@ -202,10 +203,9 @@ class SimWorld(
     fun timePasses(by: Duration) = episode("$by passes") { clock.advance(by) }
 
     /**
-     * The device moves. The app learns it only at its next update (opening,
-     * refresh, the 5-minute upkeep while visible): a check judges with the
-     * app's last fix, so follow this with [opensApp] or [refreshes] unless the
-     * stale position is the point.
+     * The device moves. The list learns it at its next update (opening,
+     * refresh, the 5-minute upkeep while visible); a check takes the newest
+     * fix itself ([SimLocation] always has the current one).
      */
     fun deviceMovesTo(latitude: Double, longitude: Double, accuracyMeters: Float = 10f) =
         episode("device moves to $latitude, $longitude") { location.moveTo(latitude, longitude, accuracyMeters) }

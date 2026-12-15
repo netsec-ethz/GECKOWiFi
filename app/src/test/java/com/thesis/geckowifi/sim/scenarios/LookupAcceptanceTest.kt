@@ -256,6 +256,25 @@ class LookupAcceptanceTest {
         }
     }
 
+    /** Finding F4 (fixed): the list's fix is from before the walk; the check takes the newest one. */
+    @Test
+    fun `L16 a check judges where the device is now, not where the list last looked`() = onBothDevices {
+        given {
+            airport().s1Clone()
+            location.moveTo(FAR_LAT, FAR_LNG)
+        }
+        whenUser {
+            opensApp() // far away: nothing registered there
+            timePasses(Duration.ofMinutes(4))
+            deviceMovesTo(LAT, LNG) // walked to the gate; the list hasn't updated
+            tapsNetwork(SSID, TWIN_BSSID)
+        }
+        then {
+            verdict shouldBe CONFLICT
+            lastCheck.lat shouldBe LAT
+        }
+    }
+
     private companion object {
         /** About 5 km from the airport, nothing registered. */
         const val FAR_LAT = 47.42

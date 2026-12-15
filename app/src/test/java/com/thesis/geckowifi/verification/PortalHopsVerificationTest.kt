@@ -277,12 +277,36 @@ class PortalHopsVerificationTest {
     @Test
     fun failedTlsOnRegisteredPortalDomain_isConflict() = runTest {
         // The probe stopped at the registered domain without seeing a key (timeout,
-        // refused, TLS error). Judged like "no key presented" -> CONFLICT.
+        // TLS error: something answered). Judged like "no key presented" -> CONFLICT.
         val chain = genuineChain.dropLast(1) + failedHop(2, "https://portal.gecko-a.lab/?tok=1")
 
         val result = check(geckoReturning(mangoA), chain, judgeFinal = false)
 
         assertEquals(VerificationState.CONFLICT, result.overall.state)
+    }
+
+    @Test
+    fun nothingAnsweringOnRegisteredPortalDomain_isNotJudged() = runTest {
+        // Refused / no route / no DNS: a broken portal, which no browser can load
+        // either. Not judged, so no warning; the caller reports the failed discovery.
+        val chain = genuineChain.dropLast(1) + failedHop(2, "https://portal.gecko-a.lab/?tok=1").copy(nothingAnswered = true)
+
+        val result = check(geckoReturning(mangoA), chain, judgeFinal = false)
+
+        assertEquals(VerificationState.UNVERIFIED, result.overall.state)
+        assertEquals(null, result.hops.last().result)
+    }
+
+    @Test
+    fun nothingAnswering_afterAWrongKey_isStillConflict() = runTest {
+        // A hop that did present a key is judged as before.
+        val chain = listOf(
+            hop(0, "http://connectivitycheck.gstatic.com/generate_204", 302),
+            hop(1, "https://portal.gecko-a.lab/", 302, key = "keyAttacker"),
+            failedHop(2, "https://portal.gecko-a.lab/next").copy(nothingAnswered = true)
+        )
+
+        assertEquals(VerificationState.CONFLICT, check(geckoReturning(mangoA), chain, judgeFinal = false).overall.state)
     }
 
     @Test

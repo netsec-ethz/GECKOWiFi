@@ -173,6 +173,12 @@ const val SAVED_AREA_RADIUS_METERS = MAX_QUERY_RADIUS_METERS
  */
 const val UPKEEP_CHECK_INTERVAL_MS = 5 * 60_000L
 
+/** A check asks for a new fix when the newest one at hand is older than this (about a minute's walk). */
+const val CHECK_FIX_MAX_AGE_MS = 60_000L
+
+/** How long a check waits for that new fix, alongside joining; without one it uses the older fix. */
+const val CHECK_FIX_WAIT_MS = 5_000L
+
 /** After the device joins a Wi-Fi network: waits before each attempt, until the saved answer is current. */
 val JOIN_LOOKUP_DELAYS_MS = listOf(3_000L, 10_000L, 30_000L)
 
@@ -702,6 +708,7 @@ class VerificationViewModel(
             savedLookup = saved
             // The map server is reachable: a good moment to refresh the accounts' realm records.
             enterprise?.accounts?.mapNotNull { it.realm }?.let { refreshRealmAnswers(it) }
+            checkDeviceJoinAfterLookup()
             return
         }
         val now = clock.instant()
@@ -724,6 +731,7 @@ class VerificationViewModel(
         registeredHere = saved.certificates.filter { it.isValidAt(now) && it.coversLocation(fix.latitude, fix.longitude, effectiveRadius(fix)) }
         certLookup = LookupStatus.OK
         registrationsSavedAt = saved.fetchedAt
+        checkDeviceJoinAfterLookup()
         return true
     }
 
@@ -973,14 +981,14 @@ class VerificationViewModel(
      * Every check is appended to [checkLog] (JSON lines, see [PortalCheckLog]).
      */
     private fun checkReal(network: ScannedNetwork.Real): Job? {
-        val fix = location ?: return null
+        val known = newestFix() ?: return null
         val networkKey = network.bssid ?: network.ssid
         val steps = listOf(CheckStep.JOIN, CheckStep.LOOKUP, CheckStep.PORTAL, CheckStep.COMPARE)
 
-        if (!preciseEnough(fix)) {
+        if (!preciseEnough(known)) {
             val result = VerificationResult(VerificationState.UNREACHABLE, "",
-                reason = "location too imprecise (±${fix.accuracyMeters.toInt()} m); a reliable check needs it within ${MAX_CHECK_ACCURACY_METERS.toInt()} m")
-            publish(network.ssid, network.bssid, networkKey, result, fix, failure = CheckFailure.LOW_ACCURACY)
+                reason = "location too imprecise (±${known.accuracyMeters.toInt()} m); a reliable check needs it within ${MAX_CHECK_ACCURACY_METERS.toInt()} m")
+            publish(network.ssid, network.bssid, networkKey, result, known, failure = CheckFailure.LOW_ACCURACY)
             return null
         }
 
@@ -991,6 +999,8 @@ class VerificationViewModel(
         step(network, steps, CheckStep.JOIN)
         return viewModelScope.launch {
             try {
+                // While joining takes its seconds anyway: an old fix is replaced if a precise new one comes.
+                val fix = freshFix(known)
                 val joined = networkObserver.join(network.ssid, network.bssid)
                 if (joined == null) {
                     val result = VerificationResult(VerificationState.UNREACHABLE, "",
@@ -1031,13 +1041,18 @@ class VerificationViewModel(
     private fun checkDeviceJoin(ssid: String) {
         if (activeCheck != null) return
         val over = networkObserver.deviceWifiNetwork ?: return
-        val fix = location?.takeIf { preciseEnough(it) } ?: return
+        val fix = newestFix()?.takeIf { preciseEnough(it) } ?: return
         val bssid = networkObserver.connectedBssid()
         val candidates = scannedNetworks.filterIsInstance<ScannedNetwork.Real>().filter { it.ssid.equals(ssid, ignoreCase = true) }
         val network = candidates.firstOrNull { it.bssid.equals(bssid, ignoreCase = true) } ?: candidates.firstOrNull() ?: return
         // Open networks are joined and checked by GECKO itself; enterprise networks have their own flow.
         if (network.isOpen || network.isEnterprise) return
-        if (registeredHere.none { it.wifi.ssid.equals(ssid, ignoreCase = true) }) return
+        if (registeredHere.none { it.wifi.ssid.equals(ssid, ignoreCase = true) }) {
+            // Not known yet whether it is registered (e.g. a WiFi-only device before its
+            // first lookup): check it once a lookup tells, while the device is still on it.
+            if (certLookup != LookupStatus.OK) deviceJoinAwaitingLookup = ssid
+            return
+        }
 
         val target = network.copy(bssid = bssid ?: network.bssid)
         val steps = listOf(CheckStep.PORTAL, CheckStep.COMPARE)
@@ -1052,6 +1067,49 @@ class VerificationViewModel(
                 activeCheck = null
             }
         }
+    }
+
+    /**
+     * The newest fix at hand without waiting: the list's ([location]) or the
+     * system's last known one, if that is newer. A check judges where the
+     * device is now, not where the list last looked (up to an upkeep interval ago).
+     */
+    private fun newestFix(): LocationFix? {
+        val system = runCatching { locationProvider.lastKnown() }.getOrNull()
+        val newest = listOfNotNull(location, system).maxByOrNull { it.timestamp } ?: return null
+        if (newest !== location) location = newest
+        return newest
+    }
+
+    /**
+     * [known], or a new fix if [known] is older than [CHECK_FIX_MAX_AGE_MS] and
+     * a precise enough one comes within [CHECK_FIX_WAIT_MS]; otherwise [known].
+     */
+    private suspend fun freshFix(known: LocationFix): LocationFix {
+        if (clock.millis() - known.timestamp <= CHECK_FIX_MAX_AGE_MS) return known
+        val fresh = runCatching { locationProvider.awaitFix(CHECK_FIX_WAIT_MS) }.getOrNull()
+            ?.takeIf { preciseEnough(it) } ?: return known
+        location = fresh
+        return fresh
+    }
+
+    /**
+     * The SSID the device joined itself before GECKO knew whether it is
+     * registered here ([checkDeviceJoin]); checked by [checkDeviceJoinAfterLookup].
+     */
+    private var deviceJoinAwaitingLookup: String? = null
+
+    /**
+     * After a lookup (live or saved) is shown: runs the check [checkDeviceJoin]
+     * had to postpone, if the device is still on that network. Without it, a
+     * WiFi-only device that joins a network with no answer at hand would
+     * never check it (the lookup after the join only fills the list).
+     */
+    private fun checkDeviceJoinAfterLookup() {
+        val ssid = deviceJoinAwaitingLookup ?: return
+        if (activeCheck != null) return
+        deviceJoinAwaitingLookup = null
+        if (ssid.equals(deviceSsid, ignoreCase = true)) checkDeviceJoin(ssid)
     }
 
     /**
