@@ -3,6 +3,7 @@ package com.thesis.geckowifi.sim.scenarios
 import com.thesis.geckowifi.data.model.VerificationState
 import com.thesis.geckowifi.sim.record.Invariants
 import com.thesis.geckowifi.sim.record.Recorder
+import com.thesis.geckowifi.sim.record.ScenarioReport
 import com.thesis.geckowifi.sim.world.SimWorld
 import com.thesis.geckowifi.discovery.ObservedHop
 import com.thesis.geckowifi.ui.CheckDetail
@@ -31,8 +32,14 @@ import org.junit.Assert.assertTrue
  */
 fun acceptance(mobileData: Boolean = true, sdkInt: Int = 36, block: Scenario.() -> Unit) {
     SimWorld(mobileData, sdkInt = sdkInt).use { world ->
-        Scenario(world).block()
-        Invariants.assertHold(world.recorder, world.invariantContext)
+        try {
+            Scenario(world).block()
+            Invariants.assertHold(world.recorder, world.invariantContext)
+        } catch (e: Throwable) {
+            ScenarioReport.write(world, e)
+            throw e
+        }
+        ScenarioReport.write(world, null)
     }
 }
 
