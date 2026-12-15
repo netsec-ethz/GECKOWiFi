@@ -3,6 +3,7 @@ package com.thesis.geckowifi.data.remote
 import com.thesis.geckowifi.BuildConfig
 import com.thesis.geckowifi.enterprise.RealmRecordClient
 import com.thesis.geckowifi.network.Route
+import com.thesis.geckowifi.network.boundTo
 import okhttp3.OkHttpClient
 import java.security.PublicKey
 
@@ -13,7 +14,13 @@ import java.security.PublicKey
  */
 class MapServer(
     val baseUrl: String = BuildConfig.GEOPKI_URL,
-    val publicKey: () -> PublicKey = { PinnedServerKey.publicKey }
+    val publicKey: () -> PublicKey = { PinnedServerKey.publicKey },
+    /**
+     * What "the default route" is: null on a device (whatever Android routes
+     * through). Tests give a route of their simulated network, so that
+     * unbound requests can be blocked or redirected too.
+     */
+    private val defaultRoute: Route? = null
 ) {
     /**
      * A lookup client bound to [route] (null: the default route). With
@@ -24,12 +31,17 @@ class MapServer(
     fun lookupClient(route: Route?, fallbackToDefault: Boolean = true): GeckoClient =
         GeckoClient(
             baseUrl = baseUrl,
+            // Only a route asked for counts as the preferred network, not the default one.
             network = route,
-            fallbackClient = if (route != null && fallbackToDefault) OkHttpClient() else null,
+            client = httpClient(route ?: defaultRoute),
+            fallbackClient = if (route != null && fallbackToDefault) httpClient(defaultRoute) else null,
             publicKey = publicKey
         )
 
     /** A realm-record client bound to [route] (null: the default route), without fallback. */
     fun realmClient(route: Route?): RealmRecordClient =
-        RealmRecordClient(baseUrl = baseUrl, network = route, publicKey = publicKey)
+        RealmRecordClient(baseUrl = baseUrl, network = route ?: defaultRoute, publicKey = publicKey)
+
+    private fun httpClient(route: Route?): OkHttpClient =
+        OkHttpClient.Builder().apply { if (route != null) boundTo(route) }.build()
 }

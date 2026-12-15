@@ -174,7 +174,7 @@ const val SAVED_AREA_RADIUS_METERS = MAX_QUERY_RADIUS_METERS
 const val UPKEEP_CHECK_INTERVAL_MS = 5 * 60_000L
 
 /** After the device joins a Wi-Fi network: waits before each attempt, until the saved answer is current. */
-private val JOIN_LOOKUP_DELAYS_MS = listOf(3_000L, 10_000L, 30_000L)
+val JOIN_LOOKUP_DELAYS_MS = listOf(3_000L, 10_000L, 30_000L)
 
 /**
  * A completed check bundled with the query context it was made with. Kept for
@@ -242,7 +242,9 @@ class VerificationViewModel(
     /** The time every expiry and saved answer is judged at. */
     private val clock: Clock = Clock.systemDefaultZone(),
     /** Whether the simulated demo entries are listed next to the scanned networks (emulator flavor). */
-    private val showDemoNetworks: Boolean = BuildConfig.SHOW_DEMO_NETWORKS
+    private val showDemoNetworks: Boolean = BuildConfig.SHOW_DEMO_NETWORKS,
+    /** Waits before each lookup try after the device joins a network ([JOIN_LOOKUP_DELAYS_MS]); tests shorten them. */
+    private val joinLookupDelaysMs: List<Long> = JOIN_LOOKUP_DELAYS_MS
 ) : ViewModel() {
 
     /**
@@ -382,7 +384,7 @@ class VerificationViewModel(
                     if (joined) {
                         // A new network may need a moment (DHCP, the AP's own portal setup): a few tries, until the
                         // saved answer is current here or the device moves on. Nothing is fetched if it already is.
-                        for (wait in JOIN_LOOKUP_DELAYS_MS) {
+                        for (wait in joinLookupDelaysMs) {
                             delay(wait)
                             if (!ssid.equals(deviceSsid, ignoreCase = true)) break
                             if (savedAnswerIsCurrent()) break

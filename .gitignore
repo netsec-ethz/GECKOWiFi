@@ -50,3 +50,6 @@ lab/scenarios/wipkingen-airport-demo.md
 # Claude stuff
 .claude
 lab/realm/named-payload.py
+
+# Hermetic test details
+hermetic-notes/

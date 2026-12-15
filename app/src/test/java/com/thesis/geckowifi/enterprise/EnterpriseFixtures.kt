@@ -17,6 +17,7 @@ import com.thesis.geckowifi.geopki.crypto.SignedMapHead
 import com.thesis.geckowifi.geopki.crypto.bytesToHash
 import com.thesis.geckowifi.geopki.crypto.leafHash
 import com.thesis.geckowifi.geopki.crypto.namedKey
+import com.thesis.geckowifi.sim.certs.RealmRecordBuilder
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
@@ -77,33 +78,11 @@ object EnterpriseFixtures {
         expiresAt: Instant = now.plusSeconds(86_400),
         payloadVersion: Int = 1,
         extra: Map<String, String> = emptyMap()
-    ): ByteArray = buildJsonObject {
-        put("version", 1)
-        put("type", "realm")
-        put("name", name)
-        put("authority", "fed-op")
-        validFrom?.let { put("not_valid_before", it.toString()) }
-        put("not_valid_after", expiresAt.toString())
-        putJsonObject("payload") {
-            put("version", payloadVersion)
-            put("realm", realm)
-            put("federation", federation)
-            put("display_name", "Home University")
-            putJsonArray("eap_methods") {
-                add(buildJsonObject { put("method", method); putJsonArray("phase2") { add(JsonPrimitive(phase2)) } })
-            }
-            if (outer.isNotEmpty()) put("outer_identity", outer)
-            putJsonArray("servers") {
-                add(buildJsonObject {
-                    put("names", buildJsonArray { names.forEach { add(JsonPrimitive(it)) } })
-                    put("ca_spki_sha256", buildJsonArray { cas.forEach { add(JsonPrimitive(ObservedAuthServer.spkiSha256(it))) } })
-                    put("ca_certificates", buildJsonArray { cas.forEach { add(JsonPrimitive(Base64.getEncoder().encodeToString(it.encoded))) } })
-                })
-            }
-            extra.forEach { (k, v) -> put(k, v) }
-        }
-        put("signature", "MEUCIQ==")
-    }.toString().toByteArray()
+    ): ByteArray = RealmRecordBuilder.record(
+        federation = federation, realm = realm, cas = cas, names = names, expiresAt = expiresAt,
+        validFrom = validFrom, name = name, method = method, phase2 = phase2, outer = outer,
+        payloadVersion = payloadVersion, extra = extra
+    )
 
     /**
      * The map server's answer for realm [realm] holding [records]: a named
