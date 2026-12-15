@@ -90,7 +90,7 @@ class ViewModelSpikeTest {
         val saved = vm.savedLookup!!
         assertEquals("saved at the simulated clock's time", clock.millis(), saved.fetchedAt)
         assertEquals(clock.millis(), saved.mapHeadMillis)
-        assertEquals(listOf(SimMapServer.Endpoint.QUERY), map.served.map { it.endpoint })
+        assertEquals(listOf(SimMapServer.Api.QUERY), map.served.map { it.endpoint })
     }
 
     @Test

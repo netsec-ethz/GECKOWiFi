@@ -16,6 +16,7 @@ import com.thesis.geckowifi.network.Route
 import com.thesis.geckowifi.sim.clock.MutableClock
 import com.thesis.geckowifi.sim.map.LocationTree.Companion.sha256
 import com.thesis.geckowifi.sim.map.NamedTree.KeyBytes
+import com.thesis.geckowifi.sim.net.Endpoint
 import com.thesis.geckowifi.sim.pki.TestPki
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -62,10 +63,11 @@ class SimMapServer(
     var autoRelease: Boolean = true
 ) : Closeable {
 
-    enum class Endpoint { QUERY, MAP_HEAD, NAMED, OTHER }
+    /** The endpoints of the map server's API. */
+    enum class Api { QUERY, MAP_HEAD, NAMED, OTHER }
 
     /** One request the server answered. */
-    data class Served(val endpoint: Endpoint, val path: String, val behaviour: MapBehaviour, val release: Int?)
+    data class Served(val endpoint: Api, val path: String, val behaviour: MapBehaviour, val release: Int?)
 
     /** A published state of the map. */
     class Release(
@@ -94,7 +96,7 @@ class SimMapServer(
 
     /** What the server does, for every endpoint without an entry in [behaviourFor]. */
     @Volatile var behaviour: MapBehaviour = MapBehaviour.Honest
-    val behaviourFor: MutableMap<Endpoint, MapBehaviour> = java.util.concurrent.ConcurrentHashMap()
+    val behaviourFor: MutableMap<Api, MapBehaviour> = java.util.concurrent.ConcurrentHashMap()
 
     val served: MutableList<Served> = CopyOnWriteArrayList()
 
@@ -108,8 +110,16 @@ class SimMapServer(
 
     val baseUrl: String get() = web.url("/").toString().removeSuffix("/")
 
-    /** The app's view of this server. */
-    fun mapServer(defaultRoute: Route? = null): MapServer = MapServer(baseUrl, { key.public }, defaultRoute)
+    /** This server for the [com.thesis.geckowifi.sim.net.VirtualNetwork]. */
+    val endpoint: Endpoint = Endpoint("map server") { web.port }
+
+    /**
+     * The app's view of this server: reached directly at [baseUrl], or by name
+     * through a virtual network (e.g. `http://map.gecko.test:1234`), with
+     * [defaultRoute] for the clients the app doesn't bind to a network.
+     */
+    fun mapServer(defaultRoute: Route? = null, baseUrl: String = this.baseUrl): MapServer =
+        MapServer(baseUrl, { key.public }, defaultRoute)
 
     override fun close() = web.shutdown()
 
@@ -165,13 +175,13 @@ class SimMapServer(
     private fun handle(request: RecordedRequest): MockResponse {
         val path = request.requestUrl?.encodedPath.orEmpty()
         val endpoint = when {
-            request.method == "POST" && path == "/v1/query" -> Endpoint.QUERY
-            request.method == "GET" && path == "/v1/get-smh" -> Endpoint.MAP_HEAD
-            request.method == "GET" && path.startsWith("/v1/named/") -> Endpoint.NAMED
-            else -> Endpoint.OTHER
+            request.method == "POST" && path == "/v1/query" -> Api.QUERY
+            request.method == "GET" && path == "/v1/get-smh" -> Api.MAP_HEAD
+            request.method == "GET" && path.startsWith("/v1/named/") -> Api.NAMED
+            else -> Api.OTHER
         }
         val behaviour = behaviourFor[endpoint] ?: behaviour
-        if (endpoint == Endpoint.OTHER) {
+        if (endpoint == Api.OTHER) {
             served += Served(endpoint, request.path.orEmpty(), behaviour, null)
             return MockResponse().setResponseCode(404)
         }
@@ -186,8 +196,8 @@ class SimMapServer(
             MapBehaviour.Malformed -> return MockResponse().setBody(Buffer().write(ByteArray(16) { 0xFF.toByte() }))
             MapBehaviour.Oversized -> {
                 val limit = when (endpoint) {
-                    Endpoint.QUERY -> GeckoClient.MAX_ANSWER_BYTES
-                    Endpoint.MAP_HEAD -> GeckoClient.MAX_MAP_HEAD_BYTES
+                    Api.QUERY -> GeckoClient.MAX_ANSWER_BYTES
+                    Api.MAP_HEAD -> GeckoClient.MAX_MAP_HEAD_BYTES
                     else -> RealmRecordClient.MAX_ANSWER_BYTES
                 }
                 return MockResponse().setBody(Buffer().write(ByteArray((limit + 1).toInt())))
@@ -196,10 +206,10 @@ class SimMapServer(
         }
 
         val body = when (endpoint) {
-            Endpoint.QUERY -> ProtoResponse.ADAPTER.encode(queryAnswer(request, release, behaviour))
-            Endpoint.MAP_HEAD -> mapHead(release, behaviour).toProtoBytes()
-            Endpoint.NAMED -> ProtoNamedResponse.ADAPTER.encode(namedAnswer(path, release, behaviour))
-            Endpoint.OTHER -> error("unreachable")
+            Api.QUERY -> ProtoResponse.ADAPTER.encode(queryAnswer(request, release, behaviour))
+            Api.MAP_HEAD -> mapHead(release, behaviour).toProtoBytes()
+            Api.NAMED -> ProtoNamedResponse.ADAPTER.encode(namedAnswer(path, release, behaviour))
+            Api.OTHER -> error("unreachable")
         }
         val response = MockResponse().setBody(Buffer().write(body))
         if (behaviour is MapBehaviour.Slow) response.setHeadersDelay(behaviour.millis, TimeUnit.MILLISECONDS)
