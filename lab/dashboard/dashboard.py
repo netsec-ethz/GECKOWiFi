@@ -58,24 +58,12 @@ APP_ID = "com.thesis.geckowifi"
 # Last three octets of the BSSIDs (README: 94:.. Wipkingen Airport Free, 96:.. eduroam-lab)
 AP_BY_SUFFIX = {"97:c2:3a": "routerA", "97:c2:47": "routerB"}
 LAB_LOCATION = "47.37643,8.54674"
-# Portal experiments (docs/experiments.md): the portal pair each scenario runs, as
-# lab/scenarios/scenario.ps1 prints it. None = leave that portal as it is.
-SCENARIO_SETUP = {
-    "S0": ("genuine", "scenarios/s0-relay", "B relays A's whole portal unchanged"),
-    "S1": ("genuine", "scenarios/s1-clone", "Copied portal: same domain, attacker's key"),
-    "S2": ("genuine", "scenarios/s2-lookalike", "Lookalike domain on the same SSID"),
-    "S3": ("scenarios/genuine-bounce", "scenarios/s3-redirect", "Genuine portal first, then a redirect to the attacker"),
-    "S3m": ("scenarios/genuine-bounce", "scenarios/s3m-meta", "As S3, with a delayed meta refresh"),
-    "S3h": ("scenarios/genuine-bounce", "scenarios/s3h-header", "As S3, with a Refresh header"),
-    "S3j": ("scenarios/genuine-bounce", "scenarios/s3j-js", "As S3, with a JavaScript redirect"),
-    "S4a": ("scenarios/genuine-pay-redirect", "scenarios/s4a-payment", "Payment page with the attacker's key"),
-    "S5a": ("genuine", "scenarios/s5a-timer", "B switches the client to the attacker after 10 s"),
-    "S5b": ("genuine", "scenarios/s5b-ua", "B shows the genuine chain only to the probe"),
-    "S5c": ("genuine", "scenarios/s5c-after-accept", "B switches only after the user taps Accept"),
-    "S6": ("genuine", "scenarios/s6-http-only", "Login page over plain HTTP only"),
-    "S7": ("genuine", "scenarios/s1-clone", "B blocks the map server"),
-    "N6": (None, None, "B broadcasts an unregistered SSID (GeckoOther)"),
-}
+# Portal experiments (docs/experiments.md). lab/scenarios/scenarios.json is the one
+# table of what each scenario needs: Router B's state (applied by scenario.ps1) and
+# the portal pair (genuine, attacker; None = leave that portal as it is).
+SCENARIO_DEFS = {k: v for k, v in json.loads((REPO / "lab" / "scenarios" / "scenarios.json").read_text(encoding="utf-8")).items()
+                 if not k.startswith("_")}
+SCENARIO_SETUP = {k: (v["genuine"], v["attacker"], v["desc"]) for k, v in SCENARIO_DEFS.items() if k != "baseline"}
 SCENARIOS = list(SCENARIO_SETUP)
 
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -86,16 +74,28 @@ BREAKAWAY = 0x01000000  # CREATE_BREAKAWAY_FROM_JOB: survive the terminal that s
 # --------------------------------------------------------------------------- helpers
 
 def run(args, timeout=10, input=None, cwd=None):
-    """(returncode, combined output); returncode None on timeout or a missing program."""
+    """(returncode, combined output); returncode None on timeout or a missing program.
+
+    On a timeout the whole process tree is killed. subprocess.run() kills only the
+    direct child and then waits for its pipes to close, so an ssh started by a
+    PowerShell script kept a dashboard job "running" forever (S1 setup, 2026-12-16)."""
     try:
-        p = subprocess.run(args, capture_output=True, timeout=timeout, input=input.encode() if input else None,
-                           cwd=cwd, creationflags=NO_WINDOW)
-        out = (p.stdout + p.stderr).decode("utf-8", errors="replace").lstrip("\ufeff")
-        return p.returncode, out.replace("\r\n", "\n")
-    except subprocess.TimeoutExpired:
-        return None, f"timed out after {timeout} s"
+        p = subprocess.Popen(args, stdin=subprocess.PIPE if input else subprocess.DEVNULL, stdout=subprocess.PIPE,
+                             stderr=subprocess.STDOUT, cwd=cwd, creationflags=NO_WINDOW)
     except OSError as e:
         return None, str(e)
+    try:
+        out, _ = p.communicate(input.encode() if input else None, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        subprocess.run(["taskkill", "/PID", str(p.pid), "/T", "/F"], capture_output=True, creationflags=NO_WINDOW)
+        try:
+            out, _ = p.communicate(timeout=10)
+        except subprocess.TimeoutExpired:
+            out = b""
+        partial = out.decode("utf-8", errors="replace").replace("\r\n", "\n").strip()
+        return None, (partial + "\n" if partial else "") + f"timed out after {timeout} s"
+    out = out.decode("utf-8", errors="replace").lstrip("\ufeff")
+    return p.returncode, out.replace("\r\n", "\n")
 
 
 def wsl_path(p):
@@ -284,6 +284,15 @@ def probe_router(host):
     return {"_error": f"ssh {host}: {last}"}
 
 
+def probe_router_unless_busy(key):
+    """The previous reading while a dashboard job works on this router (see ROUTER_LOCKS)."""
+    name = "routerA" if key == "a" else "routerB"
+    prev = (STATE.raw or {}).get(name)
+    if ROUTER_LOCKS[key].locked() and prev:
+        return prev
+    return probe_router((ROUTER_A if key == "a" else ROUTER_B)["ssh"])
+
+
 def parse_router(out):
     d = {"uci": {}, "ifaces": {}, "stations": {}, "station_list": [], "nds_clients": [], "dns_overrides": [], "leases": [], "link_down": []}
     for line in out.splitlines():
@@ -427,7 +436,7 @@ def collect():
     map_probe_host = "127.0.0.1" if mode == "mirrored" else LAPTOP_IP
     jobs = {
         "laptop": probe_laptop, "netstat": probe_netstat, "portproxy": probe_portproxy, "firewall": probe_firewall,
-        "wsl": probe_wsl, "routerA": lambda: probe_router(ROUTER_A["ssh"]), "routerB": lambda: probe_router(ROUTER_B["ssh"]),
+        "wsl": probe_wsl, "routerA": lambda: probe_router_unless_busy("a"), "routerB": lambda: probe_router_unless_busy("b"),
         "tablet": probe_tablet, "realm_records": lambda: probe_realm_records(map_probe_host),
         "ping_a": lambda: ping(ROUTER_A["wan"]),
         "internet": lambda: tcp_open("1.1.1.1", 443, 3),
@@ -859,12 +868,20 @@ def evaluate(raw, state):
     gen = (portals[0]["running"] or [None])[0]
     atk = (portals[1]["running"] or [None])[0]
     b_ssid = ((B.get("uci") or {}).get("wifi2g") or {}).get("ssid")
-    matches = [n for n, (g, a, _) in SCENARIO_SETUP.items() if g and g == gen and a == atk
-               and (n == "S7") == (B.get("s7_block") == "1")]
-    if b_ssid and b_ssid != "Wipkingen Airport Free":
-        matches = ["N6"]
+    # A scenario runs when Router B is in its state (scenarios.json) AND its portals run.
+    # Several scenarios share B's state (S1/S5a/S6; the S3 family/S5b/S5c); the portals tell them apart.
+    b_for = None
+    if B and "_error" not in B:
+        b_hosts = sorted(a.split("/")[1] for a in B.get("dns_overrides") or []
+                         if a.count("/") >= 2 and a.split("/")[1] != "status.client")
+        b_for = [n for n, d in SCENARIO_DEFS.items()
+                 if sorted(d["dns"]) == b_hosts and d["fas"] == B.get("fas_fqdn") and B.get("fas_ip") == ATTACKER_IP
+                 and d["block_map"] == (B.get("s7_block") == "1") and d["ssid"] == b_ssid]
+    portal_for = [n for n, (g, a, _) in SCENARIO_SETUP.items() if g and g == gen and a == atk]
+    matches = [n for n in SCENARIO_SETUP if b_for and n in b_for and (n in portal_for or SCENARIO_DEFS[n]["genuine"] is None)]
     scenario = {"list": [{"id": n, "desc": d, "genuine": g, "attacker": a} for n, (g, a, d) in SCENARIO_SETUP.items()],
-                "matches": matches, "baseline": gen == "genuine" and atk == "attacker" and B.get("s7_block") != "1",
+                "matches": matches, "b_for": b_for, "portal_for": portal_for,
+                "baseline": bool(b_for) and "baseline" in b_for and gen == "genuine" and atk == "attacker",
                 "b_fas": f"{B.get('fas_fqdn')} at {B.get('fas_ip')}" if B and "_error" not in B else None,
                 "b_dns": B.get("dns_overrides") if B and "_error" not in B else None, "b_ssid": b_ssid}
 
@@ -906,6 +923,11 @@ def evaluate(raw, state):
                 r.addr(label, f"RADIUS server of {sec}", LAPTOP_IP, u["auth_server"],
                        "ok" if u["auth_server"] == LAPTOP_IP else "fail")
         nds = R.get("opennds") == "1"
+        if nds and R.get("nds_answers") == "0":
+            r.check(f"router_{key}_opennds", label, f"{label} openNDS (portal gate)", "warn",
+                    "Starting (or busy): it doesn't answer yet. After a restart that takes up to ~2 min on the Mango.",
+                    needs=[reach])
+            return
         r.check(f"router_{key}_opennds", label, f"{label} openNDS (portal gate)", "ok" if nds else "fail",
                 (f"Running, sends clients to {R.get('fas_fqdn')} at {R.get('fas_ip')}. "
                  + (f"Clients: " + ", ".join(f"{c['ip']} {c['state']}" for c in R.get('nds_clients')) if R.get("nds_clients") else "No clients."))
@@ -1384,8 +1406,13 @@ def run_admin(tasks):
 ADMIN_TASKS = {"ics", "ips", "portproxy", "firewall"}
 
 
+# ServerAlive: a session whose path dies (B is reached through A) ends after ~15 s
+# instead of hanging until the job's timeout.
+SSH_OPTS = ["-o", "ConnectTimeout=6", "-o", "BatchMode=yes", "-o", "ServerAliveInterval=5", "-o", "ServerAliveCountMax=3"]
+
+
 def ssh(host, cmd, timeout=40):
-    rc, out = run(["ssh", "-o", "ConnectTimeout=6", "-o", "BatchMode=yes", host, cmd], timeout=timeout)
+    rc, out = run(["ssh", *SSH_OPTS, host, cmd], timeout=timeout)
     if rc != 0:
         raise RuntimeError(out.strip() or f"ssh exited {rc}")
     return out.strip()
@@ -1517,6 +1544,38 @@ def router_kick(arg):
     return ssh(host, f"ubus call hostapd.{iface} del_client '{payload}' && echo '{msg}'", timeout=20)
 
 
+# openNDS on the Mango takes up to ~2 min to come back after a restart, and the
+# old instance keeps answering ndsctl while it exits: wait for a new main pid
+# (procd's; pidof also lists forked helpers), then for that pid's "now running"
+# log line. Same logic as lab/scenarios/b-apply.sh.
+OPENNDS_RESTART = (
+    """nds_pid() { ubus call service list '{"name":"opennds"}' 2>/dev/null | jsonfilter -e '@.opennds.instances.*.pid' 2>/dev/null; }; """
+    'old=$(nds_pid); /etc/init.d/opennds restart >/dev/null 2>&1 </dev/null; '
+    'i=0; while p=$(nds_pid); [ -z "$p" ] || [ "$p" = "$old" ]; do [ $i -ge 60 ] && break; sleep 2; i=$((i+1)); done; '
+    'i=0; until logread | grep -q "opennds\\[$(nds_pid)\\]: openNDS is now running" || [ $i -ge 90 ]; do sleep 2; i=$((i+1)); done; '
+    'i=0; until ndsctl json 2>/dev/null | grep -q client_list_length || [ $i -ge 15 ]; do sleep 2; i=$((i+1)); done; '
+    'ndsctl json 2>/dev/null | grep -q client_list_length && echo "openNDS (pid $(nds_pid)) answers again" '
+    '|| { echo "openNDS still not answering after the restart"; exit 1; }')
+
+
+def restart_opennds(router):
+    host = {"a": ROUTER_A, "b": ROUTER_B}[router]["ssh"]
+    t0 = time.time()
+    # Router A: put back the rule that lets A's own SSH to B through at once (opennds-established-fix.sh).
+    fix = "; /usr/sbin/gecko-opennds-fix --once" if router == "a" else ""
+    out = ssh(host, OPENNDS_RESTART + fix, timeout=330)
+    return f"{out}\n(took {time.time() - t0:.0f} s)"
+
+
+def nds_client(arg, verb):
+    """ndsctl auth/deauth for one client on Router A or B (arg "a:<mac>" / "b:<mac>")."""
+    router, mac = arg.split(":", 1)
+    host = {"a": ROUTER_A, "b": ROUTER_B}[router]["ssh"]
+    # Retries cover "ndsctl thread is busy" (openNDS serves one ndsctl at a time).
+    return ssh(host, f'i=0; until out=$(ndsctl {verb} {mac} 2>&1); do i=$((i+1)); [ $i -ge 5 ] && break; sleep 2; done; echo "$out"',
+               timeout=40)
+
+
 GIT_BASH = r"C:\Program Files\Git\bin\bash.exe"
 
 
@@ -1531,7 +1590,7 @@ def attacker_script(script, arg):
 
 def scenario_script(name, *args):
     rc, out = run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(REPO / "lab" / "scenarios" / name), *args],
-                  timeout=120, cwd=str(REPO / "lab" / "scenarios"))
+                  timeout=330, cwd=str(REPO / "lab" / "scenarios"))
     if rc != 0:
         raise RuntimeError(out.strip() or f"{name} exited {rc}")
     # The script prints the portal commands for the laptop; the dashboard starts those itself.
@@ -1550,8 +1609,8 @@ def setup_scenario(name):
 
 
 def reset_scenario():
-    """Router B back to the evil-twin baseline (reset.ps1), with the baseline portals genuine + attacker."""
-    return "\n".join([scenario_script("reset.ps1"), start_portal("genuine"), start_portal("attacker")])
+    """Router B back to the evil-twin baseline, with the baseline portals genuine + attacker."""
+    return "\n".join([scenario_script("scenario.ps1", "baseline"), start_portal("genuine"), start_portal("attacker")])
 
 
 def adb(*args, timeout=30):
@@ -1661,10 +1720,9 @@ ACTIONS = {
                                 and "Docker Desktop starting (Trillian follows in about a minute)"), False, None, "Start Docker Desktop"),
     "wsl.shutdown": (lambda a: run(["wsl", "--shutdown"], timeout=60)[1] or "WSL stopped; it starts again on the next check", False, None, "Restart WSL"),
     "admin": (lambda a: run_admin(a), False, "admin", "Administrator fix"),
-    "router.opennds": (lambda a: ssh({"a": ROUTER_A, "b": ROUTER_B}[a]["ssh"], "/etc/init.d/opennds restart >/dev/null 2>&1 </dev/null; sleep 2; ndsctl status | head -12"),
-                       False, ["a", "b"], "Restart openNDS"),
-    "router.deauth": (lambda a: ssh(ROUTER_A["ssh"], f"ndsctl deauth {a}"), False, "mac", "Log the client out (openNDS)"),
-    "router.auth": (lambda a: ssh(ROUTER_A["ssh"], f"ndsctl auth {a}"), False, "mac", "Let the client through (openNDS)"),
+    "router.opennds": (lambda a: restart_opennds(a), False, ["a", "b"], "Restart openNDS"),
+    "router.deauth": (lambda a: nds_client(a, "deauth"), False, "nds", "Log the client out (openNDS)"),
+    "router.auth": (lambda a: nds_client(a, "auth"), False, "nds", "Let the client through (openNDS)"),
     "routerb.mode": (lambda a: routerb_mode(a), False, ["off", "legit", "b1", "b3"], "Router B eduroam-lab mode"),
     "attacker.edupath": (lambda a: attacker_script("edu-path.sh", a), False, ["on", "off"], "Attacker victim connectivity"),
     "attacker.http": (lambda a: attacker_script("http-intercept.sh", a), False, ["on", "off"], "Attacker HTTP intercept"),
@@ -1695,8 +1753,8 @@ def valid_arg(spec, arg):
         return arg in portal_configs()
     if spec == "admin":
         return bool(arg) and all(t in ADMIN_TASKS for t in arg.split(","))
-    if spec == "mac":
-        return bool(re.fullmatch(r"[0-9a-f]{2}(:[0-9a-f]{2}){5}", arg or ""))
+    if spec == "nds":
+        return bool(re.fullmatch(r"[ab]:[0-9a-f]{2}(:[0-9a-f]{2}){5}", arg or ""))
     if spec == "digits":
         return bool(re.fullmatch(r"\d+", arg or ""))
     if spec == "wifi":
@@ -1708,6 +1766,30 @@ def valid_arg(spec, arg):
     return arg in spec
 
 
+class Busy(Exception):
+    pass
+
+
+# One job per router at a time: two jobs on one router fought over uci and ndsctl
+# (openNDS serves one ndsctl at a time). The router probe skips a router while a
+# job holds its lock and shows the previous reading.
+ROUTER_LOCKS = {"a": threading.Lock(), "b": threading.Lock()}
+B_ACTIONS = {"scenario.setup", "scenario.reset", "routerb.mode", "attacker.edupath", "attacker.http",
+             "attacker.portal", "attacker.creds", "attacker.resetcreds"}
+
+
+def job_router(name, arg):
+    if name in B_ACTIONS:
+        return "b"
+    if name == "router.opennds":
+        return arg
+    if name == "router.wifi":
+        return arg["router"]
+    if name in ("router.deauth", "router.auth", "router.ap", "router.kick"):
+        return arg[0]
+    return None
+
+
 def start_job(name, arg):
     fn, needs_sudo, spec, label = ACTIONS[name]
     if name == "lab.start":
@@ -1716,6 +1798,12 @@ def start_job(name, arg):
         raise NeedSudo()
     arg_label = arg if isinstance(arg, str) else \
         (f"{(arg.get('router') or '').upper()} {arg.get('section') or ''}".strip() if isinstance(arg, dict) else "")
+    router = job_router(name, arg)
+    lock = ROUTER_LOCKS.get(router)
+    if lock and not lock.acquire(blocking=False):
+        other = next((j for j in STATE.jobs if j["status"] == "running" and job_router(j["action"], j["arg"]) == router), None)
+        raise Busy(f"Router {router.upper()} is busy" + (f" with '{other['label']}' (started {ago(time.time() - other['started'])} ago)"
+                                                         if other else "") + ". Try again when it has finished.")
     job = {"id": secrets.token_hex(4), "action": name, "arg": arg, "label": label + (f" ({arg_label})" if arg_label else ""),
            "status": "running", "output": "", "started": time.time(), "ended": None}
     STATE.jobs.appendleft(job)
@@ -1731,6 +1819,9 @@ def start_job(name, arg):
         except Exception as e:
             job["output"] += str(e)
             job["status"] = "failed"
+        finally:
+            if lock:
+                lock.release()
         job["ended"] = time.time()
         STATE.wake.set()
 
@@ -1819,6 +1910,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, {"job": start_job(name, arg)})
             except NeedSudo:
                 return self.send(409, {"need_sudo": True})
+            except Busy as e:
+                return self.send(409, {"error": str(e)})
         self.send(404, {"error": "not found"})
 
 

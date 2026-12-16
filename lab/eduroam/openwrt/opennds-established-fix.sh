@@ -6,8 +6,11 @@
 # firmware) didn't have this. The fix accepts only established/related packets,
 # the standard first rule of any firewall; it opens nothing new.
 #
-# openNDS rebuilds ndsRTR whenever it (re)starts, so cron re-applies this every
-# minute; it is idempotent. Install on the router:
+# openNDS rebuilds ndsRTR whenever it (re)starts, and every firewall reload
+# makes it respawn. cron starts this every minute and it checks every 5 s for
+# that minute, so ProxyJump to B is back within ~5 s of a restart (a plain
+# once-a-minute check left SSH to B stalled for up to a minute). Idempotent;
+# flock keeps two runs from overlapping. Install on the router:
 #
 #   ssh mango-a "cat > /usr/sbin/gecko-opennds-fix" < lab/eduroam/openwrt/opennds-established-fix.sh
 #   ssh mango-a 'chmod +x /usr/sbin/gecko-opennds-fix; /usr/sbin/gecko-opennds-fix --install'
@@ -20,6 +23,19 @@ if [ "$1" = "--install" ]; then
     grep -q gecko-opennds-fix /etc/sysupgrade.conf 2>/dev/null || echo /usr/sbin/gecko-opennds-fix >> /etc/sysupgrade.conf
 fi
 
-nft list chain ip nds_filter ndsRTR >/dev/null 2>&1 || exit 0   # openNDS not running (yet)
-nft list chain ip nds_filter ndsRTR | grep -q "ct state established,related accept" \
-    || nft insert rule ip nds_filter ndsRTR ct state established,related accept
+apply() {
+    nft list chain ip nds_filter ndsRTR >/dev/null 2>&1 || return 0   # openNDS not running (yet)
+    nft list chain ip nds_filter ndsRTR | grep -q "ct state established,related accept" \
+        || nft insert rule ip nds_filter ndsRTR ct state established,related accept
+}
+
+[ "$1" = "--once" ] && { apply; exit 0; }
+exec 9>/var/lock/gecko-opennds-fix.lock
+flock -n 9 || exit 0   # the previous minute's run is still looping
+i=0
+while [ $i -lt 11 ]; do
+    apply
+    sleep 5
+    i=$((i + 1))
+done
+apply

@@ -31,17 +31,23 @@ done
 pgrep -f opennds >/dev/null 2>&1 && echo "opennds=1" || echo "opennds=0"
 echo "fas_ip=$(uci -q get opennds.@opennds[0].fasremoteip)"
 echo "fas_fqdn=$(uci -q get opennds.@opennds[0].fasremotefqdn)"
-ndsctl json 2>/dev/null | awk -F'"' '/"mac":/{m=$4} /"ip":/{ip=$4} /"state":/{print "nds_client=" m "," ip "," $4}'
+# openNDS serves one ndsctl at a time and doesn't answer while it starts (~2 min on the Mango).
+NDS=$(ndsctl json 2>/dev/null)
+echo "$NDS" | grep -q client_list_length && echo "nds_answers=1" || echo "nds_answers=0"
+echo "$NDS" | awk -F'"' '/"mac":/{m=$4} /"ip":/{ip=$4} /"state":/{print "nds_client=" m "," ip "," $4}'
 
 # DNS overrides (router B: the scenario's spoofing entries) and the S7 block rule
+# (lab/scenarios/b-apply.sh: an nft rule commented "geckoblock"). The ruleset is
+# listed once: with openNDS's tables it is large for these routers.
 for a in $(uci -q get dhcp.@dnsmasq[0].address); do echo "dns_override=$a"; done
-nft list ruleset 2>/dev/null | grep -qi geckoblock && echo "s7_block=1" || echo "s7_block=0"
+RULESET=$(nft list ruleset 2>/dev/null)
+echo "$RULESET" | grep -qi geckoblock && echo "s7_block=1" || echo "s7_block=0"
 
 # Attacker data-plane state (Router B; empty/0 on A). See lab/eduroam/attacker/.
 echo "atk_eduroam_net=$(uci -q get wireless.eduroam_b3.network)"
 echo "dns_noresolv=$(uci -q get dhcp.@dnsmasq[0].noresolv)"
 echo "dns_logqueries=$(uci -q get dhcp.@dnsmasq[0].logqueries)"
-nft list table inet fw4 2>/dev/null | grep -q attacker-http-intercept && echo "atk_http=1" || echo "atk_http=0"
+echo "$RULESET" | grep -q attacker-http-intercept && echo "atk_http=1" || echo "atk_http=0"
 [ -f /www-attacker/cgi-bin/login ] && echo "atk_portal=1" || echo "atk_portal=0"
 echo "atk_creds=$(wc -l < /tmp/portal-creds.log 2>/dev/null || echo 0)"
 
@@ -49,7 +55,7 @@ echo "atk_creds=$(wc -l < /tmp/portal-creds.log 2>/dev/null || echo 0)"
 awk '{print "lease=" $2 "," $3 "," $4}' /tmp/dhcp.leases 2>/dev/null
 
 # Walled garden counters: packets allowed to the GECKO servers / rejected
-nft list ruleset 2>/dev/null | awk '/GECKO-onboard-to-map/{for(i=1;i<=NF;i++) if($i=="packets") print "garden_allowed=" $(i+1)}
+echo "$RULESET" | awk '/GECKO-onboard-to-map/{for(i=1;i<=NF;i++) if($i=="packets") print "garden_allowed=" $(i+1)}
                                     /reject onboard/ && /iifname/{for(i=1;i<=NF;i++) if($i=="packets") print "garden_rejected=" $(i+1)}'
 
 # Switch port drops (port 0 = upstream cable, port 1 = the other router on A), in seconds since boot

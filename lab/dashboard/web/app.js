@@ -159,8 +159,14 @@ function renderPortals(s) {
   const [gen, atk] = [s.portals[0].running[0], s.portals[1].running[0]];
   // No exact match: name the scenario the attacker config belongs to and what the genuine slot should run.
   const near = sc.list.find((x) => x.attacker && x.attacker === atk);
+  // Router B's state comes first: portals alone don't make a scenario (S2's portals with
+  // B still on S1's DNS gave "can't resolve host" on the tablet).
+  const bFor = (sc.b_for || []).filter((n) => n !== "baseline");
   $("#scenario-now").textContent = sc.matches.length ? `Running now: ${sc.matches.join(" or ")}`
     : sc.baseline ? "Running now: the baseline (genuine + attacker clone)"
+    : sc.b_for === null ? "Router B isn't reachable, so the scenario is unknown"
+    : sc.portal_for.length ? `The portals are ${sc.portal_for.join("/")}'s, but Router B is set up for `
+      + `${bFor.length ? bFor.join("/") : (sc.b_for.includes("baseline") ? "the baseline" : "no scenario")}: press Set up for ${sc.portal_for[0]}`
     : near ? `${short(atk)} belongs to ${near.id}, which needs ${short(near.genuine)} as the genuine portal (running: ${short(gen) || "none"})`
     : "The running portals match no scenario";
   $("#scenario-list").innerHTML = sc.list.map((x) => {
@@ -258,8 +264,8 @@ function renderRouters(s) {
           confirm: a.enabled ? `Turn off ${a.ssid} on ${r.name}? Any device on it drops.` : null }) : ""}</div>
       ${kickList(r, a)}</li>`).join("");
     const clients = (r.nds_clients || []).map((c) => `<li><code>${esc(c.ip)}</code> <span class="muted">${esc(c.mac)}</span> ${esc(c.state)}
-      ${r.key === "a" ? actionButton({ action: c.state === "Authenticated" ? "router.deauth" : "router.auth", arg: c.mac,
-        label: c.state === "Authenticated" ? "Log out" : "Let through", kind: "secondary" }) : ""}</li>`).join("") || "<li class=\"muted\">No clients</li>";
+      ${actionButton({ action: c.state === "Authenticated" ? "router.deauth" : "router.auth", arg: `${r.key}:${c.mac}`,
+        label: c.state === "Authenticated" ? "Log out" : "Let through", kind: "secondary" })}</li>`).join("") || "<li class=\"muted\">No clients</li>";
     const drops = r.link_drops || {};
     return `<div class="panel">
       <h3>${esc(r.name)} <span class="muted">up ${esc(r.uptime)}</span></h3>
