@@ -30,7 +30,10 @@ $ErrorActionPreference = 'Stop'
 
 function Invoke-B([string]$cmd) {
   Write-Host "B> $cmd" -ForegroundColor DarkGray
-  ssh $RouterB $cmd
+  # BatchMode/ConnectTimeout: never wait for a prompt; ServerAlive: a dead channel
+  # (e.g. while openNDS on A rebuilds its rules) ends after ~15 s instead of hanging.
+  ssh -o BatchMode=yes -o ConnectTimeout=8 -o ServerAliveInterval=5 -o ServerAliveCountMax=3 $RouterB $cmd
+  if ($LASTEXITCODE -ne 0) { throw "ssh $RouterB failed (exit $LASTEXITCODE): $cmd" }
 }
 
 # Rewrites B's DNS address list to exactly $Hosts -> $AttackerIP, always
@@ -48,7 +51,7 @@ function Set-BFas([string]$Fqdn) {
   Invoke-B (@(
     "uci set opennds.@opennds[0].fasremotefqdn='$Fqdn'",
     "uci set opennds.@opennds[0].fasremoteip='$AttackerIP'",
-    'uci commit opennds', '/etc/init.d/opennds restart'
+    'uci commit opennds', '/etc/init.d/opennds restart >/dev/null 2>&1 </dev/null'
   ) -join '; ')
 }
 

@@ -1,0 +1,41 @@
+[
+  {
+    "version": 1,
+    "certificate_id": "gecko-other-personal-2026a",
+    "domain": "gecko-other.lab",
+    "areas": [
+      {
+        "type": "MultiPolygon",
+        "coordinates": [
+          [
+            [
+              [8.515, 47.36],
+              [8.565, 47.36],
+              [8.565, 47.39],
+              [8.515, 47.39],
+              [8.515, 47.36]
+            ]
+          ],
+          []
+        ]
+      }
+    ],
+    "areas_altitude": [
+      [200, 700]
+    ],
+    "not_valid_after": "2027-03-31T00:00:00Z",
+    "critical": [
+      "wifi"
+    ],
+    "extensions": {
+      "wifi": {
+        "version": 1,
+        "operator": "GECKO Lab (downgrade test)",
+        "ssid": "GeckoOther",
+        "auth_modes": [
+          "wpa2-personal"
+        ]
+      }
+    }
+  }
+]

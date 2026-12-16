@@ -1564,6 +1564,16 @@ def adb(*args, timeout=30):
     return out.strip() or "done"
 
 
+def fake_location():
+    """Mock the lab position. Android accepts a location only on a test provider, and a
+    reboot removes it, so register gps as one every time (adding it twice is harmless)."""
+    adb("shell", "appops set com.android.shell android:mock_location allow")
+    adb("shell", "cmd location providers add-test-provider gps")
+    adb("shell", "cmd location providers set-test-provider-enabled gps true")
+    adb("shell", f"cmd location providers set-test-provider-location gps --location {LAB_LOCATION} --accuracy 15")
+    return f"gps is a test provider at {LAB_LOCATION} (accuracy 15 m)"
+
+
 def gradle_install():
     rc, out = run([str(REPO / "gradlew.bat"), "installDeviceDebug", "--console=plain"], timeout=900, cwd=str(REPO))
     lines = out.strip().splitlines()
@@ -1651,7 +1661,7 @@ ACTIONS = {
                                 and "Docker Desktop starting (Trillian follows in about a minute)"), False, None, "Start Docker Desktop"),
     "wsl.shutdown": (lambda a: run(["wsl", "--shutdown"], timeout=60)[1] or "WSL stopped; it starts again on the next check", False, None, "Restart WSL"),
     "admin": (lambda a: run_admin(a), False, "admin", "Administrator fix"),
-    "router.opennds": (lambda a: ssh({"a": ROUTER_A, "b": ROUTER_B}[a]["ssh"], "/etc/init.d/opennds restart; sleep 2; ndsctl status | head -12"),
+    "router.opennds": (lambda a: ssh({"a": ROUTER_A, "b": ROUTER_B}[a]["ssh"], "/etc/init.d/opennds restart >/dev/null 2>&1 </dev/null; sleep 2; ndsctl status | head -12"),
                        False, ["a", "b"], "Restart openNDS"),
     "router.deauth": (lambda a: ssh(ROUTER_A["ssh"], f"ndsctl deauth {a}"), False, "mac", "Log the client out (openNDS)"),
     "router.auth": (lambda a: ssh(ROUTER_A["ssh"], f"ndsctl auth {a}"), False, "mac", "Let the client through (openNDS)"),
@@ -1670,8 +1680,7 @@ ACTIONS = {
                          False, None, "Snapshot router configs"),
     "tablet.install": (lambda a: gradle_install(), False, None, "Install the app (installDeviceDebug)"),
     "tablet.logclear": (lambda a: adb("logcat", "-c"), False, None, "Clear the tablet's log"),
-    "tablet.location": (lambda a: adb("shell", f"cmd location providers set-test-provider-location gps --location {LAB_LOCATION} --accuracy 15"),
-                        False, None, "Fake the lab location"),
+    "tablet.location": (lambda a: fake_location(), False, None, "Fake the lab location"),
     "tablet.pullchecks": (lambda a: adb("pull", "/sdcard/Android/data/com.thesis.geckowifi/files/portal-checks/", str(LOGS / "portal-checks")),
                           False, None, "Pull the per-check JSON logs"),
     "tablet.forget": (lambda a: adb("shell", f"cmd wifi forget-network {a}"), False, "digits", "Forget a saved network"),
